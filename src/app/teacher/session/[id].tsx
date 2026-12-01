@@ -1,0 +1,397 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Modal, Pressable, ScrollView, View } from 'react-native';
+
+import { Avatar, SampleClassroom, UnknownFaceIcon } from '@/components/people';
+import { Banner, Btn, Card, List, ListRow, Pill, Row, Screen, Section, Status, Steps, Txt } from '@/components/ui';
+import { exportFile } from '@/lib/export';
+import { methodLabel } from '@/lib/lesson';
+import { dateLabelFromYmd, hm } from '@/lib/time';
+import {
+  assignFace,
+  confirmSession,
+  discardSession,
+  MATCH_STEPS,
+  markCsvExported,
+  sessionCsv,
+  setAllUndecided,
+  setMark,
+} from '@/server/api';
+import { useData, useDemo } from '@/server/db';
+import { MATCH_THRESHOLD, rosterOf } from '@/server/matching';
+import { useMatchProgress } from '@/server/progress';
+import type { AttendanceSession, Student } from '@/server/types';
+import { mono, usePalette } from '@/theme';
+
+type Sheet = { kind: 'unsure'; studentId: string } | { kind: 'face'; faceId: string } | { kind: 'edit'; studentId: string } | null;
+
+export default function SessionScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const d = useData();
+  const s = d.sessions.find((x) => x.id === id);
+  if (!s) return <Screen title="Record not found" back />;
+  const lesson = d.lessons.find((l) => l.id === s.lessonId)!;
+  const cls = d.classes.find((c) => c.id === s.classId)!;
+  const title = `${cls.name} ${lesson.subject}`;
+  const subtitle = `${dateLabelFromYmd(s.date)} · ${lesson.start} · ${s.mode === 'manual' ? 'marked by hand' : s.mode === 'video' ? '10-second video' : '1 photo'}`;
+
+  if (s.status === 'matching') return <Matching s={s} title={title} subtitle={subtitle} />;
+  if (s.status === 'queued') return <Queued s={s} title={title} subtitle={subtitle} />;
+  if (s.status === 'review') return <Review s={s} title={title} subtitle={subtitle} />;
+  return <Confirmed s={s} title={title} subtitle={subtitle} />;
+}
+
+function Matching({ s, title, subtitle }: { s: AttendanceSession; title: string; subtitle: string }) {
+  const d = useData();
+  const step = useMatchProgress((x) => x[s.id] ?? 0);
+  return (
+    <Screen title={title} subtitle={subtitle} back>
+      <View style={{ aspectRatio: 4 / 3, borderRadius: 16, overflow: 'hidden', opacity: step >= 3 ? 0.25 : 1 }}>
+        <SampleClassroom looks={rosterOf(d, s.classId).map((x) => x.look)} />
+      </View>
+      <Steps steps={MATCH_STEPS} done={step} />
+      <Txt v="tiny" muted>
+        Faces are compared only with the {d.classes.find((c) => c.id === s.classId)!.name} roster. Students who did not opt in are skipped and never compared. No third-party face API.
+      </Txt>
+    </Screen>
+  );
+}
+
+function Queued({ s, title, subtitle }: { s: AttendanceSession; title: string; subtitle: string }) {
+  const demo = useDemo();
+  return (
+    <Screen
+      title={title}
+      subtitle={subtitle}
+      back
+      footer={
+        <Btn
+          kind="danger"
+          label="Discard capture"
+          onPress={() => {
+            discardSession(s.id);
+            router.back();
+          }}
+        />
+      }>
+      <Status glyph="⇅" tone="warn" title="Saved on this phone" body="No connection. The capture is encrypted and queued on the device. It is matched and then deleted as soon as Wi-Fi is back. You can keep teaching." />
+      <Card>
+        <Row>
+          <Pill label="Queued" tone="warn" />
+          <Txt v="small" style={{ flex: 1 }}>
+            Captured at {hm(s.capturedAt ?? s.startedAt)}
+          </Txt>
+        </Row>
+      </Card>
+      <Txt v="tiny" muted center>
+        {demo.online ? 'You are online. Go to Today and tap "Match now".' : 'Turn the network back on in Demo controls to continue.'}
+      </Txt>
+    </Screen>
+  );
+}
+
+function Review({ s, title, subtitle }: { s: AttendanceSession; title: string; subtitle: string }) {
+  const p = usePalette();
+  const d = useData();
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const roster = rosterOf(d, s.classId);
+  const mk = (sid: string) => s.marks[sid];
+  const order = { unsure: 0, optout: 1, notseen: 2, matched: 3 } as const;
+  const sorted = [...roster].sort((a, b) => (order[mk(a.id)?.proposal ?? 'optout'] - order[mk(b.id)?.proposal ?? 'optout']) || a.last.localeCompare(b.last));
+  const undecided = roster.filter((x) => mk(x.id)?.present == null).length;
+  const facesOpen = s.unknownFaces.filter((f) => !f.assignedTo && !f.dismissed);
+  const count = (k: string) => roster.filter((x) => mk(x.id)?.proposal === k).length;
+  const presentN = roster.filter((x) => mk(x.id)?.present).length;
+  const manual = s.mode === 'manual';
+
+  async function confirm() {
+    setBusy(true);
+    setErr('');
+    try {
+      await confirmSession(s.id);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Could not save');
+    }
+    setBusy(false);
+  }
+
+  return (
+    <Screen
+      title={`Review ${title}`}
+      subtitle={subtitle}
+      back
+      footer={
+        <>
+          {err ? <Txt v="small" color={p.bad}>{err}</Txt> : null}
+          <Btn kind="primary" busy={busy} disabled={undecided > 0} label={undecided ? `${undecided} left to check` : `Confirm · ${presentN} present, ${roster.length - presentN} absent`} onPress={confirm} />
+        </>
+      }
+      overlay={<ReviewSheet s={s} sheet={sheet} close={() => setSheet(null)} />}>
+      {s.note ? <Banner tone="warn" title="Marking by hand" body={s.note} /> : null}
+      {!manual ? (
+        <>
+          <Row gap={6}>
+            <Summary n={count('matched')} label="matched" tone="ok" />
+            <Summary n={count('unsure')} label="unsure" tone="warn" />
+            <Summary n={count('optout')} label="by hand" tone="off" />
+            <Summary n={count('notseen')} label="not seen" tone="bad" />
+          </Row>
+          <Txt v="small" muted>
+            {s.facesDetected ?? 0} faces found. Photo deleted at {hm(s.photoDeletedAt ?? s.startedAt)}. Nothing is saved until you confirm.
+          </Txt>
+        </>
+      ) : (
+        <Card>
+          <Txt v="small">Tap ✓ or ✕ for each student, or mark everyone who is left in one go.</Txt>
+          <Row>
+            <Btn small label="Everyone left is present" onPress={() => setAllUndecided(s.id, true)} />
+          </Row>
+        </Card>
+      )}
+
+      {facesOpen.length ? (
+        <Section title={`Faces not matched (${facesOpen.length}) · tap to tag`}>
+          <Row gap={8} style={{ flexWrap: 'wrap' }}>
+            {facesOpen.map((f) => (
+              <Pressable key={f.id} accessibilityRole="button" accessibilityLabel="Tag unknown face" onPress={() => setSheet({ kind: 'face', faceId: f.id })} style={{ alignItems: 'center', gap: 4, padding: 8, borderRadius: 12, borderWidth: 1.5, borderColor: p.warn, backgroundColor: p.warnSoft, width: '23.5%' }}>
+                <UnknownFaceIcon />
+                <Txt v="tiny" color={p.warn} bold>
+                  Who is this?
+                </Txt>
+              </Pressable>
+            ))}
+          </Row>
+        </Section>
+      ) : null}
+
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        {sorted.map((st) => (
+          <Tile
+            key={st.id}
+            student={st}
+            s={s}
+            onPress={() => {
+              const m = mk(st.id);
+              if (m?.proposal === 'unsure' && m.present == null) setSheet({ kind: 'unsure', studentId: st.id });
+              else if (m?.proposal === 'optout' || manual) return;
+              else setMark(s.id, st.id, !m?.present);
+            }}
+          />
+        ))}
+      </View>
+      <Txt v="tiny" muted>
+        Tap a face to switch present/absent. Students marked by hand get ✓/✕ on the same screen, so nobody is treated differently.
+      </Txt>
+    </Screen>
+  );
+}
+
+function ReviewSheet({ s, sheet, close }: { s: AttendanceSession; sheet: Sheet; close: () => void }) {
+  const p = usePalette();
+  const d = useData();
+  if (!sheet) return null;
+  const roster = rosterOf(d, s.classId);
+  let body = null;
+  if (sheet.kind === 'unsure') {
+    const st = roster.find((x) => x.id === sheet.studentId)!;
+    const m = s.marks[st.id];
+    body = (
+      <>
+        <Txt v="eyebrow">Unsure match · below the {Math.round(MATCH_THRESHOLD * 100)} % threshold</Txt>
+        <View style={{ alignSelf: 'center' }}>
+          <Avatar look={st.look} size={88} />
+        </View>
+        <Txt center>
+          Best guess: <Txt bold>{st.first} {st.last}</Txt> · {Math.round((m.confidence ?? 0) * 100)} %
+        </Txt>
+        <Txt v="small" muted center>
+          The face was turned away or partly covered. Is {st.first} in the room?
+        </Txt>
+        <Btn kind="primary" label={`Yes, ${st.first} is here`} onPress={() => { setMark(s.id, st.id, true); close(); }} />
+        <Btn label={`No, mark ${st.first} absent`} onPress={() => { setMark(s.id, st.id, false); close(); }} />
+      </>
+    );
+  }
+  if (sheet.kind === 'face') {
+    const candidates = roster.filter((x) => !s.marks[x.id]?.present);
+    body = (
+      <>
+        <Txt v="eyebrow">Face found but not matched</Txt>
+        <Row gap={12}>
+          <UnknownFaceIcon size={56} />
+          <Txt v="small" muted style={{ flex: 1 }}>
+            Low-quality face (looking down or in shadow). Pick the student it belongs to. The photo itself is already deleted.
+          </Txt>
+        </Row>
+        <ScrollView style={{ maxHeight: 320 }}>
+          <List>
+            {candidates.map((st) => (
+              <ListRow key={st.id} left={<Avatar look={st.look} size={32} />} title={`${st.first} ${st.last}`} subtitle={methodLabel(s.marks[st.id])} onPress={() => { assignFace(s.id, sheet.faceId, st.id); close(); }} />
+            ))}
+          </List>
+        </ScrollView>
+        <Btn label="Not a student of this class" onPress={() => { assignFace(s.id, sheet.faceId, null); close(); }} />
+      </>
+    );
+  }
+  if (sheet.kind === 'edit') {
+    const st = roster.find((x) => x.id === sheet.studentId)!;
+    body = (
+      <>
+        <Row gap={12}>
+          <Avatar look={st.look} size={48} />
+          <View style={{ flex: 1 }}>
+            <Txt v="h3">{st.first} {st.last}</Txt>
+            <Txt v="small" muted>{methodLabel(s.marks[st.id])}</Txt>
+          </View>
+        </Row>
+        <Txt v="small" muted>Changes to a confirmed record are audit-logged and re-sent to {d.school.sis}.</Txt>
+        <Btn kind="primary" label="Present" onPress={() => { setMark(s.id, st.id, true, 'teacher'); close(); }} />
+        <Btn label="Late arrival" onPress={() => { setMark(s.id, st.id, true, 'late'); close(); }} />
+        <Btn kind="danger" label="Absent" onPress={() => { setMark(s.id, st.id, false, 'teacher'); close(); }} />
+      </>
+    );
+  }
+  return (
+    <Modal transparent visible animationType="slide" onRequestClose={close}>
+      <Pressable style={{ flex: 1, backgroundColor: p.scrim, justifyContent: 'flex-end' }} onPress={close}>
+        <Pressable style={{ backgroundColor: p.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18, paddingBottom: 32, gap: 12 }}>
+          {body}
+          <Btn kind="ghost" label="Cancel" onPress={close} />
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+function Confirmed({ s, title, subtitle }: { s: AttendanceSession; title: string; subtitle: string }) {
+  const p = usePalette();
+  const d = useData();
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const roster = rosterOf(d, s.classId);
+  const present = roster.filter((x) => s.marks[x.id]?.present);
+  const absent = roster.filter((x) => !s.marks[x.id]?.present);
+  const premium = d.licence.plan === 'premium';
+  const secs = (s.durationMs ?? 0) / 1000;
+
+  return (
+    <Screen title={title} subtitle={subtitle} back overlay={<ReviewSheet s={s} sheet={sheet} close={() => setSheet(null)} />}>
+      <Status
+        glyph="✓"
+        title={`${present.length} present · ${absent.length} absent`}
+        body={s.mode === 'manual' ? `Marked by hand in ${secs.toFixed(0)} s` : `Photo to confirmed list: ${secs.toFixed(1)} s (target under 10 s)`}
+      />
+      <List>
+        <ListRow title="Attendance record saved" subtitle={`Confirmed ${hm(s.confirmedAt!)} · tamper-evident audit log${s.editedAfterConfirm ? ' · edited after confirming' : ''}`} right={<Pill label="Saved" tone="ok" />} />
+        {premium ? (
+          <ListRow title={`${d.school.sis} class book`} subtitle={s.sync.status === 'sent' ? `Live API sync at ${hm(s.sync.at!)} · parents of absent students notified` : 'Sending…'} right={<Pill label={s.sync.status === 'sent' ? 'Sent ✓' : 'Sending…'} tone={s.sync.status === 'sent' ? 'ok' : 'acc'} />} />
+        ) : (
+          <ListRow
+            title={`${d.school.sis} class book`}
+            subtitle={s.sync.status === 'csv' || s.sync.status === 'sent' ? `Exported at ${hm(s.sync.at!)}` : 'Standard plan: export a CSV and import it into the class book'}
+            right={
+              <Btn
+                small
+                kind={s.sync.status === 'csv' ? 'default' : 'primary'}
+                label={s.sync.status === 'csv' ? 'Export again' : 'Export CSV'}
+                onPress={async () => {
+                  await exportFile(`attendance-${s.classId}-${s.date}.csv`, sessionCsv(d, s), 'text/csv');
+                  markCsvExported(s.id);
+                }}
+              />
+            }
+          />
+        )}
+      </List>
+      {s.unknownFaces.some((f) => f.assignedTo) ? <Txt v="tiny" muted>{s.unknownFaces.filter((f) => f.assignedTo).length} unmatched face(s) tagged by you. Corrections feed the school accuracy report.</Txt> : null}
+
+      <Section title={`Absent (${absent.length}) · tap to add a late arrival`}>
+        <List>
+          {absent.length ? absent.map((st) => <StudentRow key={st.id} st={st} s={s} onPress={() => setSheet({ kind: 'edit', studentId: st.id })} />) : <ListRow title="Nobody is absent" />}
+        </List>
+      </Section>
+      <Section title={`Present (${present.length})`}>
+        <List>{present.map((st) => <StudentRow key={st.id} st={st} s={s} onPress={() => setSheet({ kind: 'edit', studentId: st.id })} />)}</List>
+      </Section>
+      <Txt v="tiny" muted color={p.muted}>Tap a student to correct the record.</Txt>
+    </Screen>
+  );
+}
+
+function StudentRow({ st, s, onPress }: { st: Student; s: AttendanceSession; onPress: () => void }) {
+  const m = s.marks[st.id];
+  return <ListRow left={<Avatar look={st.look} size={32} dim={!m?.present} />} title={`${st.first} ${st.last}`} subtitle={methodLabel(m)} right={m?.edited ? <Pill label="edited" tone="off" /> : undefined} onPress={onPress} />;
+}
+
+function Summary({ n, label, tone }: { n: number; label: string; tone: 'ok' | 'warn' | 'off' | 'bad' }) {
+  const p = usePalette();
+  const c = { ok: [p.ok, p.okSoft], warn: [p.warn, p.warnSoft], off: [p.off, p.offSoft], bad: [p.bad, p.badSoft] }[tone];
+  return (
+    <View style={{ flex: 1, backgroundColor: c[1], borderRadius: 10, paddingVertical: 7, alignItems: 'center' }}>
+      <Txt style={{ ...mono, fontSize: 18, fontWeight: '600' }} color={c[0]}>
+        {n}
+      </Txt>
+      <Txt v="tiny" color={c[0]}>
+        {label}
+      </Txt>
+    </View>
+  );
+}
+
+function Tile({ student, s, onPress }: { student: Student; s: AttendanceSession; onPress: () => void }) {
+  const p = usePalette();
+  const m = s.marks[student.id];
+  const proposal = m?.proposal ?? 'optout';
+  const manual = s.mode === 'manual';
+  let label = '';
+  let border = p.ok;
+  let bg = p.surface;
+  let fg = p.ok;
+  if (proposal === 'matched') label = m.present ? `✓ ${Math.round((m.confidence ?? 0) * 100)} %` : 'Absent';
+  if (proposal === 'notseen') label = m.present ? '✓ Tagged' : 'Not seen';
+  if (proposal === 'unsure') label = m.present == null ? 'Check' : m.present ? '✓ Confirmed' : 'Absent';
+  if (m?.present === false) [border, fg] = [p.bad, p.bad];
+  if (proposal === 'unsure' && m.present == null) [border, bg, fg] = [p.warn, p.warnSoft, p.warn];
+  const ticks = proposal === 'optout' || manual;
+  if (ticks) [border, fg] = [p.off, p.off];
+
+  const body = (
+    <>
+      {m?.edited ? <Txt v="tiny" muted style={{ position: 'absolute', top: 2, right: 4, fontSize: 9 }}>edited</Txt> : null}
+      <Avatar look={student.look} size={40} dim={m?.present === false} />
+      <Txt v="tiny" numberOfLines={1} style={{ fontWeight: '500' }}>
+        {student.first} {student.last[0]}.
+      </Txt>
+      {ticks ? (
+        <Row gap={4}>
+          <Tick on={m?.present === true} label="✓" color={p.ok} onPress={() => setMark(s.id, student.id, true)} a11y={`${student.first} present`} />
+          <Tick on={m?.present === false} label="✕" color={p.bad} onPress={() => setMark(s.id, student.id, false)} a11y={`${student.first} absent`} />
+        </Row>
+      ) : (
+        <Txt v="tiny" color={fg} style={{ fontSize: 10, fontWeight: '700' }}>
+          {label}
+        </Txt>
+      )}
+    </>
+  );
+  const style = { width: '23.5%' as const, borderWidth: 1.5, borderStyle: ticks ? ('dashed' as const) : ('solid' as const), borderColor: border, backgroundColor: bg, borderRadius: 12, paddingVertical: 6, paddingHorizontal: 3, alignItems: 'center' as const, gap: 3 };
+  if (ticks) return <View style={style}>{body}</View>;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${student.first} ${student.last}: ${label}`} onPress={onPress} style={style}>
+      {body}
+    </Pressable>
+  );
+}
+
+function Tick({ on, label, color, onPress, a11y }: { on: boolean; label: string; color: string; onPress: () => void; a11y: string }) {
+  const p = usePalette();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={a11y} accessibilityState={{ selected: on }} onPress={onPress} hitSlop={4} style={{ borderWidth: 1, borderColor: on ? color : p.line, backgroundColor: on ? color : p.surface2, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 1 }}>
+      <Txt v="tiny" color={on ? p.surface : p.ink}>
+        {label}
+      </Txt>
+    </Pressable>
+  );
+}
