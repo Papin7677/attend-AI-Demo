@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Circle, G, Line, Text as SvgText } from 'react-native-svg';
 
-import { Banner, Bar, Btn, Card, Grid, Kpi, List, ListRow, Row, Screen, Section, Txt, pct } from '@/components/ui';
+import { Banner, Bar, Btn, Card, Figures, Figure, List, ListRow, Row, Screen, Section, Txt, pct } from '@/components/ui';
 import { dateTime } from '@/lib/time';
 import { raiseWithVendor } from '@/server/api';
 import { useData } from '@/server/db';
@@ -32,7 +32,7 @@ export default function Monitoring() {
                     {s.enrolled} in · {s.optedOut} out · {s.withdrawn} withdrew · {s.pending + s.awaitingEnrol} open
                   </Txt>
                 </Row>
-                <Bar parts={[{ value: s.enrolled, color: p.ok }, { value: s.awaitingEnrol + s.pending, color: p.warn }, { value: s.optedOut, color: p.off }, { value: s.withdrawn, color: p.bad }]} />
+                <Bar parts={[{ value: s.enrolled, color: p.accent }, { value: s.awaitingEnrol + s.pending, color: p.accentMid }, { value: s.optedOut + s.withdrawn, color: p.off }]} />
               </View>
             );
           })}
@@ -40,10 +40,10 @@ export default function Monitoring() {
       </Section>
 
       <Section title="Accuracy at this school">
-        <Grid>
-          <Kpi value={pct(acc.rate, 1)} label="correct matches before review (target ≥ 98 %)" tone={acc.rate >= 0.98 ? 'ok' : 'warn'} />
-          <Kpi value={acc.corrections} label="teacher corrections" />
-        </Grid>
+        <Figures>
+          <Figure value={pct(acc.rate, 1)} label={"Correct matches before review (target ≥\u00a098\u00a0%)"} tone={acc.rate >= 0.98 ? 'ok' : 'bad'} />
+          <Figure value={acc.corrections} label="Teacher corrections" />
+        </Figures>
         <Txt v="tiny" muted>
           From {d.sessions.filter((s) => s.status === 'confirmed').length} confirmed lessons. Unsure faces ({acc.unsure}) and teacher corrections count as misses.
         </Txt>
@@ -112,6 +112,7 @@ function GroupChart() {
   }
   const H = y + 8;
   return (
+    <View style={{ width: '100%', maxWidth: W * 1.6, alignSelf: 'center' }}>
     <Svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ aspectRatio: W / H }} accessibilityLabel="Correct-match rate per group">
       {[96, 97, 98, 99, 100].map((v) => (
         <SvgText key={v} x={sx(v)} y={14} textAnchor="middle" fontSize={10} fill={p.muted} fontFamily="sans-serif">
@@ -121,8 +122,8 @@ function GroupChart() {
       {[96, 97, 99, 100].map((v) => (
         <Line key={`l${v}`} x1={sx(v)} x2={sx(v)} y1={20} y2={H - 14} stroke={p.line} strokeDasharray="2 3" />
       ))}
-      <Line x1={sx(98)} x2={sx(98)} y1={20} y2={H - 14} stroke={p.bad} strokeWidth={1.5} />
-      <SvgText x={sx(98) + 4} y={H - 3} fontSize={10} fill={p.bad} fontFamily="sans-serif">
+      <Line x1={sx(98)} x2={sx(98)} y1={20} y2={H - 14} stroke={p.ink} strokeWidth={1} strokeDasharray="3 3" />
+      <SvgText x={sx(98) + 4} y={H - 3} fontSize={10} fill={p.ink} fontFamily="sans-serif">
         target 98 %
       </SvgText>
       {rows.map((r) =>
@@ -136,7 +137,7 @@ function GroupChart() {
               {r.label}
             </SvgText>
             <Line x1={x0} x2={sx(r.v!)} y1={r.y} y2={r.y} stroke={p.line} strokeWidth={2} />
-            <Circle cx={sx(r.v!)} cy={r.y} r={5} fill={r.v! < 98 ? p.warn : p.accent} />
+            <Circle cx={sx(r.v!)} cy={r.y} r={5} fill={r.v! < 98 ? p.bad : p.accent} />
             <SvgText x={sx(r.v!) + 8} y={r.y + 4} fontSize={10} fill={p.ink} fontFamily="sans-serif">
               {r.v!.toFixed(1)}
             </SvgText>
@@ -144,5 +145,6 @@ function GroupChart() {
         ),
       )}
     </Svg>
+    </View>
   );
 }

@@ -7,7 +7,7 @@ export function sessionChip(s?: AttendanceSession): { label: string; tone: 'ok' 
   if (!s) return { label: 'Not taken', tone: 'off' };
   if (s.status === 'confirmed') {
     const present = Object.values(s.marks).filter((m) => m.present).length;
-    return { label: `✓ ${present}/${Object.keys(s.marks).length}`, tone: 'ok' };
+    return { label: `${present}/${Object.keys(s.marks).length} present`, tone: 'ok' };
   }
   if (s.status === 'queued') return { label: 'Queued offline', tone: 'warn' };
   if (s.status === 'matching') return { label: 'Matching…', tone: 'acc' };

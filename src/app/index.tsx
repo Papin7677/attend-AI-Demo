@@ -2,14 +2,15 @@ import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
 import { Modal, Pressable, View } from 'react-native';
 
+import { Mark } from '@/components/icons';
 import { Avatar } from '@/components/people';
-import { Btn, Card, List, ListRow, Pill, Row, Screen, Section, Txt } from '@/components/ui';
+import { Btn, List, ListRow, Pill, Row, Screen, Section, Txt } from '@/components/ui';
 import { signIn } from '@/server/api';
 import { useData, useSession } from '@/server/db';
 import { canMatch } from '@/server/matching';
 import { IDS } from '@/server/seed';
 import type { Role, Staff } from '@/server/types';
-import { usePalette } from '@/theme';
+import { tabular, usePalette } from '@/theme';
 
 export const HOME: Record<Role, string> = { teacher: '/teacher', admin: '/admin', dpo: '/dpo', director: '/director', student: '/student', parent: '/parent' };
 
@@ -48,24 +49,22 @@ export default function SignIn() {
 
   return (
     <Screen>
-      <Row gap={12} style={{ paddingTop: 8 }}>
-        <View style={{ width: 48, height: 48, borderRadius: 14, backgroundColor: p.accent, alignItems: 'center', justifyContent: 'center' }}>
-          <Txt v="h2" color={p.accentInk}>
-            ✓
-          </Txt>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Txt v="h1">AttendAI</Txt>
-          <Txt v="small" muted>
-            Attendance from one classroom photo
-          </Txt>
-        </View>
-      </Row>
-      <Card tone="acc">
-        <Txt v="small">
-          Demo of the full product with a simulated backend. School: <Txt v="small" bold>SOŠ Lipová</Txt> (fictional). Data is saved on this device; reset it any time in Demo controls.
+      <View style={{ backgroundColor: p.shell, borderRadius: 16, padding: 20, gap: 14 }}>
+        <Row gap={14}>
+          <Mark size={48} bg={p.gilt} fg={p.giltInk} />
+          <View style={{ flex: 1 }}>
+            <Txt style={{ fontSize: 28, fontWeight: '800', letterSpacing: -0.5 }} color={p.shellInk}>
+              AttendAI
+            </Txt>
+            <Txt v="small" color={p.shellMuted}>
+              Attendance from one classroom photo
+            </Txt>
+          </View>
+        </Row>
+        <Txt v="small" color={p.shellInk}>
+          Demo of the full product with a simulated backend. School: <Txt v="small" bold color={p.gilt}>SOŠ Lipová</Txt> (fictional). Data is saved on this device; reset it any time in Demo controls.
         </Txt>
-      </Card>
+      </View>
 
       <Section title="Staff · sign in with school account">
         <List>
@@ -123,12 +122,14 @@ export default function SignIn() {
           <Pressable style={{ backgroundColor: p.surface, borderRadius: 16, padding: 20, gap: 12 }}>
             {mfa ? (
               <>
-                <Txt v="eyebrow">{mfa.provider === 'microsoft' ? 'Microsoft' : 'Google'} sign-in · {mfa.email}</Txt>
-                <Txt v="h2">Approve sign-in</Txt>
-                <Txt v="small" muted>
-                  Open your authenticator app and enter this number to approve.
-                </Txt>
-                <Txt style={{ fontSize: 44, fontWeight: '700', textAlign: 'center', letterSpacing: 4 }}>47</Txt>
+                <View style={{ gap: 2 }}>
+                  <Txt v="h2">Approve sign-in</Txt>
+                  <Txt v="small" muted>
+                    {mfa.provider === 'microsoft' ? 'Microsoft' : 'Google'} · {mfa.email}
+                  </Txt>
+                </View>
+                <Txt v="small">Open your authenticator app and enter this number to approve.</Txt>
+                <Txt style={{ ...tabular, fontSize: 44, fontWeight: '700', textAlign: 'center', letterSpacing: 4 }}>47</Txt>
                 <Btn kind="primary" label="I approved it in the authenticator" busy={busy} onPress={finishStaff} />
                 <Btn kind="ghost" label="Cancel" onPress={() => setMfa(null)} />
               </>

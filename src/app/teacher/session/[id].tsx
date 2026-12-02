@@ -1,8 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 
-import { Avatar, SampleClassroom, UnknownFaceIcon } from '@/components/people';
+import { Icon, type IconName } from '@/components/icons';
+import { Avatar, Mount, SampleClassroom, UnknownFaceIcon } from '@/components/people';
 import { Banner, Btn, Card, List, ListRow, Pill, Row, Screen, Section, Status, Steps, Txt } from '@/components/ui';
 import { exportFile } from '@/lib/export';
 import { methodLabel } from '@/lib/lesson';
@@ -21,7 +22,7 @@ import { useData, useDemo } from '@/server/db';
 import { MATCH_THRESHOLD, rosterOf } from '@/server/matching';
 import { useMatchProgress } from '@/server/progress';
 import type { AttendanceSession, Student } from '@/server/types';
-import { mono, usePalette } from '@/theme';
+import { tabular, usePalette } from '@/theme';
 
 type Sheet = { kind: 'unsure'; studentId: string } | { kind: 'face'; faceId: string } | { kind: 'edit'; studentId: string } | null;
 
@@ -74,7 +75,7 @@ function Queued({ s, title, subtitle }: { s: AttendanceSession; title: string; s
           }}
         />
       }>
-      <Status glyph="⇅" tone="warn" title="Saved on this phone" body="No connection. The capture is encrypted and queued on the device. It is matched and then deleted as soon as Wi-Fi is back. You can keep teaching." />
+      <Status icon="queue" tone="warn" title="Saved on this phone" body="No connection. The capture is encrypted and queued on the device. It is matched and then deleted as soon as Wi-Fi is back. You can keep teaching." />
       <Card>
         <Row>
           <Pill label="Queued" tone="warn" />
@@ -93,6 +94,7 @@ function Queued({ s, title, subtitle }: { s: AttendanceSession; title: string; s
 function Review({ s, title, subtitle }: { s: AttendanceSession; title: string; subtitle: string }) {
   const p = usePalette();
   const d = useData();
+  const { width } = useWindowDimensions();
   const [sheet, setSheet] = useState<Sheet>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -132,11 +134,11 @@ function Review({ s, title, subtitle }: { s: AttendanceSession; title: string; s
       {s.note ? <Banner tone="warn" title="Marking by hand" body={s.note} /> : null}
       {!manual ? (
         <>
-          <Row gap={6}>
-            <Summary n={count('matched')} label="matched" tone="ok" />
-            <Summary n={count('unsure')} label="unsure" tone="warn" />
-            <Summary n={count('optout')} label="by hand" tone="off" />
-            <Summary n={count('notseen')} label="not seen" tone="bad" />
+          <Row gap={18} style={{ flexWrap: 'wrap', paddingVertical: 10, borderTopWidth: 1, borderBottomWidth: 1, borderColor: p.line }}>
+            <Summary n={count('matched')} label="matched" icon="check" />
+            <Summary n={count('unsure')} label="unsure" icon="clock" strong />
+            <Summary n={count('optout')} label="by hand" icon="minus" />
+            <Summary n={count('notseen')} label="not seen" icon="close" />
           </Row>
           <Txt v="small" muted>
             {s.facesDetected ?? 0} faces found. Photo deleted at {hm(s.photoDeletedAt ?? s.startedAt)}. Nothing is saved until you confirm.
@@ -144,7 +146,7 @@ function Review({ s, title, subtitle }: { s: AttendanceSession; title: string; s
         </>
       ) : (
         <Card>
-          <Txt v="small">Tap ✓ or ✕ for each student, or mark everyone who is left in one go.</Txt>
+          <Txt v="small">Mark each student present or absent, or mark everyone who is left in one go.</Txt>
           <Row>
             <Btn small label="Everyone left is present" onPress={() => setAllUndecided(s.id, true)} />
           </Row>
@@ -155,7 +157,7 @@ function Review({ s, title, subtitle }: { s: AttendanceSession; title: string; s
         <Section title={`Faces not matched (${facesOpen.length}) · tap to tag`}>
           <Row gap={8} style={{ flexWrap: 'wrap' }}>
             {facesOpen.map((f) => (
-              <Pressable key={f.id} accessibilityRole="button" accessibilityLabel="Tag unknown face" onPress={() => setSheet({ kind: 'face', faceId: f.id })} style={{ alignItems: 'center', gap: 4, padding: 8, borderRadius: 12, borderWidth: 1.5, borderColor: p.warn, backgroundColor: p.warnSoft, width: '23.5%' }}>
+              <Pressable key={f.id} accessibilityRole="button" accessibilityLabel="Tag unknown face" onPress={() => setSheet({ kind: 'face', faceId: f.id })} style={{ alignItems: 'center', gap: 4, padding: 8, borderRadius: 12, borderWidth: 1.5, borderColor: p.warn, backgroundColor: p.warnSoft, width: width >= 760 ? '15.6%' : '23.5%' }}>
                 <UnknownFaceIcon />
                 <Txt v="tiny" color={p.warn} bold>
                   Who is this?
@@ -166,7 +168,7 @@ function Review({ s, title, subtitle }: { s: AttendanceSession; title: string; s
         </Section>
       ) : null}
 
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 6, rowGap: 4, backgroundColor: p.shell, borderRadius: 16, padding: 10 }}>
         {sorted.map((st) => (
           <Tile
             key={st.id}
@@ -182,7 +184,7 @@ function Review({ s, title, subtitle }: { s: AttendanceSession; title: string; s
         ))}
       </View>
       <Txt v="tiny" muted>
-        Tap a face to switch present/absent. Students marked by hand get ✓/✕ on the same screen, so nobody is treated differently.
+        Tap a face to switch present/absent. Students marked by hand get present and absent buttons on the same screen, so nobody is treated differently.
       </Txt>
     </Screen>
   );
@@ -199,7 +201,7 @@ function ReviewSheet({ s, sheet, close }: { s: AttendanceSession; sheet: Sheet; 
     const m = s.marks[st.id];
     body = (
       <>
-        <Txt v="eyebrow">Unsure match · below the {Math.round(MATCH_THRESHOLD * 100)} % threshold</Txt>
+        <Txt v="h3">Unsure match</Txt>
         <View style={{ alignSelf: 'center' }}>
           <Avatar look={st.look} size={88} />
         </View>
@@ -207,7 +209,7 @@ function ReviewSheet({ s, sheet, close }: { s: AttendanceSession; sheet: Sheet; 
           Best guess: <Txt bold>{st.first} {st.last}</Txt> · {Math.round((m.confidence ?? 0) * 100)} %
         </Txt>
         <Txt v="small" muted center>
-          The face was turned away or partly covered. Is {st.first} in the room?
+          Below the {Math.round(MATCH_THRESHOLD * 100)} % threshold: the face was turned away or partly covered. Is {st.first} in the room?
         </Txt>
         <Btn kind="primary" label={`Yes, ${st.first} is here`} onPress={() => { setMark(s.id, st.id, true); close(); }} />
         <Btn label={`No, mark ${st.first} absent`} onPress={() => { setMark(s.id, st.id, false); close(); }} />
@@ -218,7 +220,7 @@ function ReviewSheet({ s, sheet, close }: { s: AttendanceSession; sheet: Sheet; 
     const candidates = roster.filter((x) => !s.marks[x.id]?.present);
     body = (
       <>
-        <Txt v="eyebrow">Face found but not matched</Txt>
+        <Txt v="h3">Face found but not matched</Txt>
         <Row gap={12}>
           <UnknownFaceIcon size={56} />
           <Txt v="small" muted style={{ flex: 1 }}>
@@ -279,14 +281,14 @@ function Confirmed({ s, title, subtitle }: { s: AttendanceSession; title: string
   return (
     <Screen title={title} subtitle={subtitle} back overlay={<ReviewSheet s={s} sheet={sheet} close={() => setSheet(null)} />}>
       <Status
-        glyph="✓"
+        icon="check"
         title={`${present.length} present · ${absent.length} absent`}
         body={s.mode === 'manual' ? `Marked by hand in ${secs.toFixed(0)} s` : `Photo to confirmed list: ${secs.toFixed(1)} s (target under 10 s)`}
       />
       <List>
         <ListRow title="Attendance record saved" subtitle={`Confirmed ${hm(s.confirmedAt!)} · tamper-evident audit log${s.editedAfterConfirm ? ' · edited after confirming' : ''}`} right={<Pill label="Saved" tone="ok" />} />
         {premium ? (
-          <ListRow title={`${d.school.sis} class book`} subtitle={s.sync.status === 'sent' ? `Live API sync at ${hm(s.sync.at!)} · parents of absent students notified` : 'Sending…'} right={<Pill label={s.sync.status === 'sent' ? 'Sent ✓' : 'Sending…'} tone={s.sync.status === 'sent' ? 'ok' : 'acc'} />} />
+          <ListRow title={`${d.school.sis} class book`} subtitle={s.sync.status === 'sent' ? `Live API sync at ${hm(s.sync.at!)} · parents of absent students notified` : 'Sending…'} right={<Pill label={s.sync.status === 'sent' ? 'Sent' : 'Sending…'} tone={s.sync.status === 'sent' ? 'ok' : 'acc'} />} />
         ) : (
           <ListRow
             title={`${d.school.sis} class book`}
@@ -325,73 +327,81 @@ function StudentRow({ st, s, onPress }: { st: Student; s: AttendanceSession; onP
   return <ListRow left={<Avatar look={st.look} size={32} dim={!m?.present} />} title={`${st.first} ${st.last}`} subtitle={methodLabel(m)} right={m?.edited ? <Pill label="edited" tone="off" /> : undefined} onPress={onPress} />;
 }
 
-function Summary({ n, label, tone }: { n: number; label: string; tone: 'ok' | 'warn' | 'off' | 'bad' }) {
+/** One count in the review summary line: icon, number, word. No tinted blocks. */
+function Summary({ n, label, icon, strong }: { n: number; label: string; icon: IconName; strong?: boolean }) {
   const p = usePalette();
-  const c = { ok: [p.ok, p.okSoft], warn: [p.warn, p.warnSoft], off: [p.off, p.offSoft], bad: [p.bad, p.badSoft] }[tone];
+  const c = strong && n ? p.ink : p.muted;
   return (
-    <View style={{ flex: 1, backgroundColor: c[1], borderRadius: 10, paddingVertical: 7, alignItems: 'center' }}>
-      <Txt style={{ ...mono, fontSize: 18, fontWeight: '600' }} color={c[0]}>
+    <Row gap={5}>
+      <Icon name={icon} color={c} size={15} weight={2.2} />
+      <Txt v="small" color={p.ink} bold style={{ ...tabular }}>
         {n}
       </Txt>
-      <Txt v="tiny" color={c[0]}>
+      <Txt v="small" color={c} bold={strong && n > 0}>
         {label}
       </Txt>
-    </View>
+    </Row>
   );
 }
 
+/** One mount on the review tablo. State is told in words under the face, never by a coloured box. */
 function Tile({ student, s, onPress }: { student: Student; s: AttendanceSession; onPress: () => void }) {
   const p = usePalette();
+  const { width } = useWindowDimensions();
   const m = s.marks[student.id];
   const proposal = m?.proposal ?? 'optout';
   const manual = s.mode === 'manual';
   let label = '';
-  let border = p.ok;
-  let bg = p.surface;
-  let fg = p.ok;
-  if (proposal === 'matched') label = m.present ? `✓ ${Math.round((m.confidence ?? 0) * 100)} %` : 'Absent';
-  if (proposal === 'notseen') label = m.present ? '✓ Tagged' : 'Not seen';
-  if (proposal === 'unsure') label = m.present == null ? 'Check' : m.present ? '✓ Confirmed' : 'Absent';
-  if (m?.present === false) [border, fg] = [p.bad, p.bad];
-  if (proposal === 'unsure' && m.present == null) [border, bg, fg] = [p.warn, p.warnSoft, p.warn];
+  let icon: IconName | null = null;
+  let fg = p.shellInk;
+  let ring = p.gilt;
+  let dashed = false;
+  let raised = false;
+  if (proposal === 'matched') label = m.present ? `${Math.round((m.confidence ?? 0) * 100)} %` : 'Absent';
+  if (proposal === 'notseen') label = m.present ? 'Tagged' : 'Not seen';
+  if (proposal === 'unsure') label = m.present == null ? 'Check' : m.present ? 'Confirmed' : 'Absent';
+  if (proposal !== 'optout' && m?.present) [icon, fg] = ['check', p.gilt];
+  if (m?.present === false) [icon, fg, ring] = ['close', p.shellMuted, p.shellMuted];
+  if (proposal === 'unsure' && m.present == null) [icon, fg, ring, dashed, raised] = ['clock', p.shellInk, p.shellInk, true, true];
   const ticks = proposal === 'optout' || manual;
-  if (ticks) [border, fg] = [p.off, p.off];
+  if (ticks) [ring, dashed] = [p.shellMuted, true];
 
   const body = (
     <>
-      {m?.edited ? <Txt v="tiny" muted style={{ position: 'absolute', top: 2, right: 4, fontSize: 9 }}>edited</Txt> : null}
-      <Avatar look={student.look} size={40} dim={m?.present === false} />
-      <Txt v="tiny" numberOfLines={1} style={{ fontWeight: '500' }}>
+      {m?.edited ? <Txt v="tiny" color={p.shellMuted} style={{ position: 'absolute', top: 2, right: 4, fontSize: 9 }}>edited</Txt> : null}
+      <Mount look={student.look} width={40} dim={m?.present === false} ring={ring} dashed={dashed} />
+      <Txt v="tiny" color={p.shellInk} numberOfLines={1} style={{ fontWeight: '500' }}>
         {student.first} {student.last[0]}.
       </Txt>
       {ticks ? (
         <Row gap={4}>
-          <Tick on={m?.present === true} label="✓" color={p.ok} onPress={() => setMark(s.id, student.id, true)} a11y={`${student.first} present`} />
-          <Tick on={m?.present === false} label="✕" color={p.bad} onPress={() => setMark(s.id, student.id, false)} a11y={`${student.first} absent`} />
+          <Tick on={m?.present === true} icon="check" color={p.gilt} onPress={() => setMark(s.id, student.id, true)} a11y={`${student.first} present`} />
+          <Tick on={m?.present === false} icon="close" color={p.shellMuted} onPress={() => setMark(s.id, student.id, false)} a11y={`${student.first} absent`} />
         </Row>
       ) : (
-        <Txt v="tiny" color={fg} style={{ fontSize: 10, fontWeight: '700' }}>
-          {label}
-        </Txt>
+        <Row gap={2}>
+          {icon ? <Icon name={icon} color={fg} size={11} weight={3} /> : null}
+          <Txt v="tiny" color={fg} style={{ ...tabular, fontSize: 10.5, fontWeight: '700' }}>
+            {label}
+          </Txt>
+        </Row>
       )}
     </>
   );
-  const style = { width: '23.5%' as const, borderWidth: 1.5, borderStyle: ticks ? ('dashed' as const) : ('solid' as const), borderColor: border, backgroundColor: bg, borderRadius: 12, paddingVertical: 6, paddingHorizontal: 3, alignItems: 'center' as const, gap: 3 };
+  const style = { width: width >= 760 ? ('15.6%' as const) : ('23.5%' as const), borderRadius: 12, paddingVertical: 8, paddingHorizontal: 3, alignItems: 'center' as const, gap: 4, backgroundColor: raised ? p.shellRaised : 'transparent' };
   if (ticks) return <View style={style}>{body}</View>;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${student.first} ${student.last}: ${label}`} onPress={onPress} style={style}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${student.first} ${student.last}: ${label}`} onPress={onPress} style={({ pressed }) => [style, pressed && { backgroundColor: p.shellRaised }]}>
       {body}
     </Pressable>
   );
 }
 
-function Tick({ on, label, color, onPress, a11y }: { on: boolean; label: string; color: string; onPress: () => void; a11y: string }) {
+function Tick({ on, icon, color, onPress, a11y }: { on: boolean; icon: IconName; color: string; onPress: () => void; a11y: string }) {
   const p = usePalette();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={a11y} accessibilityState={{ selected: on }} onPress={onPress} hitSlop={4} style={{ borderWidth: 1, borderColor: on ? color : p.line, backgroundColor: on ? color : p.surface2, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 1 }}>
-      <Txt v="tiny" color={on ? p.surface : p.ink}>
-        {label}
-      </Txt>
+    <Pressable accessibilityRole="button" accessibilityLabel={a11y} accessibilityState={{ selected: on }} onPress={onPress} hitSlop={4} style={{ borderWidth: 1, borderColor: on ? color : p.shellMuted, backgroundColor: on ? color : p.shellRaised, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 }}>
+      <Icon name={icon} color={on ? p.giltInk : p.shellInk} size={13} weight={2.6} />
     </Pressable>
   );
 }

@@ -5,7 +5,7 @@ import { canMatch } from '@/server/matching';
 import { studentAbsence } from '@/server/selectors';
 
 import { Avatar } from './people';
-import { Card, Empty, Grid, Kpi, List, ListRow, Pill, Row, Screen, Section, Txt, pct } from './ui';
+import { Card, Empty, Figures, Figure, List, ListRow, Pill, Row, Screen, Section, Txt, pct } from './ui';
 
 /** A student's own attendance (also shown to their parent). */
 export function AttendanceHistory({ studentId, who }: { studentId: string; who: 'student' | 'parent' }) {
@@ -27,10 +27,10 @@ export function AttendanceHistory({ studentId, who }: { studentId: string; who: 
           </Row>
         </Card>
       ) : null}
-      <Grid>
-        <Kpi value={pct(1 - a.rate)} label={`present over ${a.lessons} lessons`} tone={a.rate >= 0.15 ? 'bad' : 'ok'} />
-        <Kpi value={a.absent} label="absences" />
-      </Grid>
+      <Figures>
+        <Figure value={pct(1 - a.rate)} label={`Present over ${a.lessons} lessons`} tone={a.rate >= 0.15 ? 'bad' : 'ok'} />
+        <Figure value={a.absent} label="Absences" />
+      </Figures>
       <Txt v="tiny" muted>
         {byFace ? 'Counted present from the class photo; the teacher confirms every list.' : 'Marked by the teacher by hand.'} The official record is in {d.school.sis}.
       </Txt>

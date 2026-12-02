@@ -56,7 +56,7 @@ export default function AdminClasses() {
                   onPress={() => router.push(`/admin/class/${c.id}`)}
                 />
                 <View style={{ paddingHorizontal: 12, paddingBottom: 10 }}>
-                  <Bar parts={[{ value: s.enrolled, color: p.ok }, { value: s.awaitingEnrol, color: p.accent }, { value: s.pending, color: p.warn }, { value: s.optedOut + s.withdrawn, color: p.off }]} />
+                  <Bar parts={[{ value: s.enrolled, color: p.accent }, { value: s.awaitingEnrol, color: p.accentMid }, { value: s.pending, color: p.warn }, { value: s.optedOut + s.withdrawn, color: p.off }]} />
                 </View>
               </View>
             );

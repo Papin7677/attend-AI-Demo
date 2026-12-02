@@ -1,5 +1,6 @@
+import { useId } from 'react';
 import { View } from 'react-native';
-import Svg, { Circle, Ellipse, G, Path, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, ClipPath, Defs, Ellipse, G, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import type { Look } from '@/server/types';
 import { usePalette } from '@/theme';
@@ -26,13 +27,29 @@ export function Person({ look, x, y, r }: { look: Look; x: number; y: number; r:
   );
 }
 
+/** List portrait: the same oval mount as the board, with a hairline ring on paper. */
 export function Avatar({ look, size = 40, dim }: { look: Look; size?: number; dim?: boolean }) {
   const p = usePalette();
+  return <Mount look={look} width={Math.round(size * 0.82)} dim={dim} ring={p.accentMid} bg={p.surface2} />;
+}
+
+/** A portrait in an oval mount, as on a maturitní tablo. `ring` is the mount's edge (gilt on the board by default). */
+export function Mount({ look, width = 44, dim, ring, dashed, bg }: { look: Look; width?: number; dim?: boolean; ring?: string; dashed?: boolean; bg?: string }) {
+  const p = usePalette();
+  const clip = `m${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', opacity: dim ? 0.45 : 1 }}>
-      <Svg width={size} height={size} viewBox="0 0 40 40">
-        <Rect width={40} height={40} fill={p.accentSoft} />
-        <Person look={look} x={20} y={18} r={9.5} />
+    <View style={{ width, height: width * 1.25, opacity: dim ? 0.42 : 1 }}>
+      <Svg width={width} height={width * 1.25} viewBox="0 0 40 50">
+        <Defs>
+          <ClipPath id={clip}>
+            <Ellipse cx={20} cy={25} rx={18.6} ry={23.6} />
+          </ClipPath>
+        </Defs>
+        <G clipPath={`url(#${clip})`}>
+          <Rect width={40} height={50} fill={bg ?? p.shellRaised} />
+          <Person look={look} x={20} y={22} r={10} />
+        </G>
+        <Ellipse cx={20} cy={25} rx={18.6} ry={23.6} fill="none" stroke={ring ?? p.gilt} strokeWidth={1.6} strokeDasharray={dashed ? '3 2.4' : undefined} />
       </Svg>
     </View>
   );

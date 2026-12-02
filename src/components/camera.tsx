@@ -72,7 +72,7 @@ export function Capture({ kind, mode = 'photo', looks, dim, goodFrame, hint, dis
   const aspect = kind === 'selfie' ? 3 / 4 : 4 / 3;
   return (
     <View style={{ gap: 12 }}>
-      <View style={{ width: '100%', aspectRatio: aspect, borderRadius: 16, overflow: 'hidden', backgroundColor: '#1d2a30' }}>
+      <View style={{ width: '100%', maxWidth: kind === 'selfie' ? 420 : 720, alignSelf: 'center', aspectRatio: aspect, borderRadius: 16, overflow: 'hidden', backgroundColor: '#1d2a30' }}>
         {useCamera ? (
           <CameraView
             ref={cam}
@@ -94,9 +94,10 @@ export function Capture({ kind, mode = 'photo', looks, dim, goodFrame, hint, dis
         {dim ? <View style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.55)' }} pointerEvents="none" /> : null}
         {kind === 'class' ? <Corners /> : <Oval good={!!goodFrame} />}
         {recording ? (
-          <View style={{ position: 'absolute', top: 10, alignSelf: 'center', backgroundColor: '#C0392B', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
-            <Txt v="tiny" color="#fff" bold>
-              ● REC {secs}s / 10s · pan slowly
+          <View style={{ position: 'absolute', top: 10, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#C0392B', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
+            <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#fff' }} />
+            <Txt v="tiny" color="#fff" bold style={{ fontVariant: ['tabular-nums'] }}>
+              REC {secs}s / 10s · pan slowly
             </Txt>
           </View>
         ) : null}
@@ -143,7 +144,7 @@ function Oval({ good }: { good: boolean }) {
   return (
     <View style={{ position: 'absolute', inset: 0 }} pointerEvents="none">
       <Svg width="100%" height="100%" viewBox="0 0 30 40">
-        <Ellipse cx={15} cy={17.5} rx={8.8} ry={11.5} fill="none" stroke={good ? '#6FE3A0' : '#fff'} strokeWidth={0.5} strokeDasharray={good ? undefined : '1.2 0.8'} />
+        <Ellipse cx={15} cy={17.5} rx={8.8} ry={11.5} fill="none" stroke={good ? '#E2C682' : '#fff'} strokeWidth={0.5} strokeDasharray={good ? undefined : '1.2 0.8'} />
       </Svg>
     </View>
   );

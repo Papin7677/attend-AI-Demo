@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { Capture } from '@/components/camera';
+import { Icon } from '@/components/icons';
 import { Banner, Btn, Screen, Status, Steps, Txt } from '@/components/ui';
 import { checkSelfie, ENROL_STEPS, enrolFace, type QualityChecks } from '@/server/api';
 import { useData } from '@/server/db';
@@ -40,7 +41,7 @@ export default function Enrol() {
   if (canMatch(d, st.id) && phase === 'camera')
     return (
       <Screen title="Enrol your face" back>
-        <Status glyph="✓" title="You are already enrolled" body="Nothing else to do. You can withdraw any time on the Privacy tab." />
+        <Status icon="check" title="You are already enrolled" body="Nothing else to do. You can withdraw any time on the Privacy tab." />
       </Screen>
     );
 
@@ -65,7 +66,7 @@ export default function Enrol() {
   if (phase === 'processing' || phase === 'done')
     return (
       <Screen title="Enrol your face" back={phase === 'done'} footer={phase === 'done' ? <Btn kind="primary" label="Done" onPress={() => router.replace('/student')} /> : undefined}>
-        {phase === 'done' ? <Status glyph="✓" title="You are enrolled" body="From now on you are counted present from the class photo. A receipt is in your inbox." /> : null}
+        {phase === 'done' ? <Status icon="check" title="You are enrolled" body="From now on you are counted present from the class photo. A receipt is in your inbox." /> : null}
         <Txt v="small">This is all AttendAI keeps about your face: 128 numbers, encrypted.</Txt>
         <Steps steps={ENROL_STEPS} done={phase === 'done' ? 3 : step} />
       </Screen>
@@ -89,10 +90,12 @@ export default function Enrol() {
       />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         {CHECKS.map(([k, l]) => (
-          <View key={k} style={{ width: '48.5%', flexDirection: 'row', gap: 6, backgroundColor: p.surface2, borderRadius: 9, padding: 8 }}>
-            <Txt v="small" color={!checks ? p.muted : checks[k] ? p.ok : p.bad}>
-              {!checks ? '○' : checks[k] ? '✓' : '✕'}
-            </Txt>
+          <View key={k} style={{ width: '48.5%', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: p.surface2, borderRadius: 9, padding: 8 }}>
+            {!checks ? (
+              <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: p.line }} />
+            ) : (
+              <Icon name={checks[k] ? 'check' : 'close'} color={checks[k] ? p.ok : p.bad} size={16} weight={2.6} />
+            )}
             <Txt v="small">{l}</Txt>
           </View>
         ))}

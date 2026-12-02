@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 
 import { Avatar } from '@/components/people';
-import { Grid, Kpi, List, ListRow, Pill, Screen, Section, Txt, pct } from '@/components/ui';
+import { Figures, Figure, List, ListRow, Pill, Screen, Section, Txt, pct } from '@/components/ui';
 import { useData } from '@/server/db';
 import { canMatch, rosterOf } from '@/server/matching';
 import { ABSENCE_ALERT, classAttendance, consentStats, studentAbsence } from '@/server/selectors';
@@ -18,10 +18,10 @@ export default function ClassDetail() {
   const rows = roster.map((s) => ({ s, ...studentAbsence(d, s.id) })).sort((x, y) => y.rate - x.rate || x.s.last.localeCompare(y.s.last));
   return (
     <Screen title={`Class ${cls.name}`} subtitle={`${roster.length} students`} back>
-      <Grid>
-        <Kpi value={pct(a.rate)} label={`attendance over ${a.sessions} lessons`} />
-        <Kpi value={`${c.enrolled}/${c.total}`} label="marked by face" />
-      </Grid>
+      <Figures>
+        <Figure value={pct(a.rate)} label={`Attendance over ${a.sessions} lessons`} />
+        <Figure value={`${c.enrolled}/${c.total}`} label="Marked by face" />
+      </Figures>
       <Section title="Students">
         <List>
           {rows.map(({ s, absent, lessons, rate }) => (

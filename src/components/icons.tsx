@@ -1,11 +1,11 @@
 import type { ColorValue } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
-export type IconName = 'today' | 'records' | 'classes' | 'account' | 'inbox' | 'calendar' | 'shield' | 'people' | 'mail' | 'sync' | 'chart' | 'doc' | 'list' | 'euro' | 'alert';
+export type IconName = 'today' | 'records' | 'classes' | 'account' | 'inbox' | 'calendar' | 'shield' | 'people' | 'mail' | 'sync' | 'chart' | 'doc' | 'list' | 'euro' | 'alert' | 'check' | 'close' | 'back' | 'chevron' | 'queue' | 'clock' | 'minus';
 
-/** Simple stroke icons for tab bars. */
-export function Icon({ name, color, size = 24 }: { name: IconName; color: ColorValue; size?: number }) {
-  const s = { stroke: color, strokeWidth: 2, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+/** The one stroke icon family used across the app: tab bars, list chevrons, status marks. */
+export function Icon({ name, color, size = 24, weight = 2 }: { name: IconName; color: ColorValue; size?: number; weight?: number }) {
+  const s = { stroke: color, strokeWidth: weight, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       {name === 'today' && (
@@ -82,6 +82,34 @@ export function Icon({ name, color, size = 24 }: { name: IconName; color: ColorV
           <Path d="M12 10v4M12 17h.01" {...s} />
         </>
       )}
+      {name === 'check' && <Path d="m5 12.5 4.5 4.5L19 7.5" {...s} />}
+      {name === 'close' && <Path d="M6.5 6.5l11 11M17.5 6.5l-11 11" {...s} />}
+      {name === 'back' && <Path d="M15 5l-7 7 7 7" {...s} />}
+      {name === 'chevron' && <Path d="m9.5 6 6 6-6 6" {...s} />}
+      {name === 'clock' && (
+        <>
+          <Circle cx={12} cy={12} r={8.5} {...s} />
+          <Path d="M12 7.5V12l3 2" {...s} />
+        </>
+      )}
+      {name === 'minus' && <Path d="M6.5 12h11" {...s} />}
+      {name === 'queue' && (
+        <>
+          <Rect x={7} y={3} width={10} height={18} rx={2} {...s} />
+          <Path d="M12 7.5v6M9.5 11l2.5 2.5 2.5-2.5M10.5 17.5h3" {...s} />
+        </>
+      )}
+    </Svg>
+  );
+}
+
+/** AttendAI mark: a viewfinder with a tick, drawn from the same strokes as the icon set. */
+export function Mark({ size = 48, bg, fg }: { size?: number; bg: ColorValue; fg: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 48 48">
+      <Rect width={48} height={48} rx={13} fill={bg} />
+      <Path d="M13 19.5V14.5a1.5 1.5 0 0 1 1.5-1.5h5M28.5 13h5a1.5 1.5 0 0 1 1.5 1.5v5M35 28.5v5a1.5 1.5 0 0 1-1.5 1.5h-5M19.5 35h-5a1.5 1.5 0 0 1-1.5-1.5v-5" stroke={fg} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <Path d="m18.5 24.5 4 4 7.5-8" stroke={fg} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill="none" />
     </Svg>
   );
 }

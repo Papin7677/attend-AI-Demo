@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { Bar, Btn, Card, Grid, Kpi, List, ListRow, Screen, Section, Txt, pct } from '@/components/ui';
+import { Bar, Btn, Card, Figures, Figure, List, ListRow, Screen, Section, Txt, pct } from '@/components/ui';
 import { dateTime } from '@/lib/time';
 import { sendInvitations } from '@/server/api';
 import { useData } from '@/server/db';
@@ -18,13 +18,13 @@ export default function Enrolment() {
   const lastInvite = d.audit.find((a) => a.action.startsWith('Sent') && a.category === 'consent');
   return (
     <Screen title="Enrolment" subtitle="Consent and face enrolment">
-      <Grid>
-        <Kpi value={pct(all.enrolled / Math.max(1, all.total))} label={`enrolled (${all.enrolled} of ${all.total})`} tone="ok" />
-        <Kpi value={all.awaitingEnrol} label="said yes, not enrolled yet" />
-        <Kpi value={all.pending} label="undecided" tone="warn" />
-        <Kpi value={all.optedOut + all.withdrawn} label="opted out or withdrew" />
-      </Grid>
-      <Bar parts={[{ value: all.enrolled, color: p.ok }, { value: all.awaitingEnrol, color: p.accent }, { value: all.pending, color: p.warn }, { value: all.optedOut + all.withdrawn, color: p.off }]} />
+      <Figures>
+        <Figure value={pct(all.enrolled / Math.max(1, all.total))} label={`Enrolled (${all.enrolled} of ${all.total})`} tone="ok" />
+        <Figure value={all.awaitingEnrol} label="Said yes, not enrolled yet" />
+        <Figure value={all.pending} label="Undecided" tone="warn" />
+        <Figure value={all.optedOut + all.withdrawn} label="Opted out or withdrew" />
+      </Figures>
+      <Bar parts={[{ value: all.enrolled, color: p.accent }, { value: all.awaitingEnrol, color: p.accentMid }, { value: all.pending, color: p.warn }, { value: all.optedOut + all.withdrawn, color: p.off }]} />
       <Btn
         kind="primary"
         busy={busy}
