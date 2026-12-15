@@ -8,7 +8,7 @@ import { DAY, HOUR, at, pastSchoolDays, weekday, ymd } from '@/lib/time';
 import { canMatch, simulateMatch } from './matching';
 import type { AttendanceSession, Consent, Db, Klass, Lesson, Look, Parent, Staff, Student, Template } from './types';
 
-export const DB_VERSION = 5;
+export const DB_VERSION = 6;
 
 const SKINS = ['#F2D5BB', '#E4B690', '#CC9165', '#A9704A', '#7C4D2E', '#5B3822'];
 const HAIRS = ['#2A1C13', '#5B3B22', '#8D5B2C', '#C9A35E', '#161616'];
@@ -197,6 +197,8 @@ export function createSeed(now: number): Db {
     invoices: [{ id: 'inv_pilot', year: '2026/27', plan: 'standard', students: students.length, amount: 0, issuedAt: now - 60 * DAY, status: 'waived' }],
     queue: [],
     vendorTickets: [],
+    enrolAttempts: {},
+    teacherPrefs: {},
   };
 
   // Attendance history: the last 6 school days, confirmed and synced.

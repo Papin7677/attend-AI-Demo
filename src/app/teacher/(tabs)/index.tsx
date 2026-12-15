@@ -24,6 +24,8 @@ export default function Today() {
   const { items, weekendFallback } = lessonsForDay(d, me, t);
   const cur = currentLesson(items, t);
   const queued = d.sessions.filter((s) => s.teacherId === me && s.status === 'queued');
+  const serverWait = queued.filter((s) => d.queue.find((q) => q.sessionId === s.id)?.reason === 'server').length;
+  const ready = d.sessions.filter((s) => s.teacherId === me && s.readyNotice && s.status === 'review');
   const myClasses = [...new Set(d.lessons.filter((l) => l.teacherId === me).map((l) => l.classId))];
   const alerts = absenceAlerts(d, myClasses).slice(0, 3);
   const hour = new Date(t).getHours();
@@ -47,11 +49,24 @@ export default function Today() {
 
       {d.dpia.processingPaused ? <Banner tone="bad" title="Face matching is paused by the school DPO" body="Take attendance by hand. Everything else works as usual." /> : null}
 
+      {ready.map((s) => {
+        const l = d.lessons.find((x) => x.id === s.lessonId)!;
+        return (
+          <Banner
+            key={s.id}
+            tone={s.mode === 'manual' ? 'warn' : 'acc'}
+            title={`${d.classes.find((c) => c.id === s.classId)!.name} ${l.subject}: ${s.mode === 'manual' ? 'please mark by hand' : 'list ready to review'}`}
+            body={s.mode === 'manual' ? s.note : `Matched at ${hm(s.photoDeletedAt ?? t)}; the photo is deleted.`}
+            action={<Btn small kind="primary" label="Review" onPress={() => router.push(`/teacher/session/${s.id}`)} style={{ alignSelf: 'flex-start' }} />}
+          />
+        );
+      })}
+
       {queued.length ? (
         <Banner
           tone="warn"
-          title={`${queued.length} capture${queued.length > 1 ? 's' : ''} waiting for the network`}
-          body={demo.online ? 'You are back online. Match them now.' : 'Saved and encrypted on this phone. They are matched and deleted as soon as Wi-Fi is back.'}
+          title={`${queued.length} capture${queued.length > 1 ? 's' : ''} waiting ${serverWait === queued.length ? 'for our server' : 'to be matched'}`}
+          body={!demo.online ? 'Saved and encrypted on this phone. They are matched and deleted as soon as Wi-Fi is back.' : serverWait ? "AttendAI isn't responding (not your Wi-Fi). Retrying automatically; after 10 minutes you mark by hand." : 'You are back online. Matching starts by itself, or match them now.'}
           action={demo.online ? <Btn small kind="primary" busy={busy} label="Match now" onPress={async () => { setBusy(true); await processQueue(); setBusy(false); }} style={{ alignSelf: 'flex-start' }} /> : null}
         />
       ) : null}

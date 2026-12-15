@@ -9,7 +9,7 @@ export function sessionChip(s?: AttendanceSession): { label: string; tone: 'ok' 
     const present = Object.values(s.marks).filter((m) => m.present).length;
     return { label: `${present}/${Object.keys(s.marks).length} present`, tone: 'ok' };
   }
-  if (s.status === 'queued') return { label: 'Queued offline', tone: 'warn' };
+  if (s.status === 'queued') return { label: 'Waiting to match', tone: 'warn' };
   if (s.status === 'matching') return { label: 'Matching…', tone: 'acc' };
   return { label: 'Review open', tone: 'warn' };
 }
@@ -28,6 +28,8 @@ export function methodLabel(m?: Mark): string {
       return `Present · face ${m.confidence ? Math.round(m.confidence * 100) + ' %' : ''}`.trim();
     case 'late':
       return 'Late';
+    case 'qr':
+      return 'Present · class QR';
     default:
       return 'Present · marked by teacher';
   }

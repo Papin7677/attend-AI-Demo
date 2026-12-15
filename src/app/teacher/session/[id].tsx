@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 
 import { Icon, type IconName } from '@/components/icons';
@@ -7,22 +7,37 @@ import { Avatar, Mount, SampleClassroom, UnknownFaceIcon } from '@/components/pe
 import { Banner, Btn, Card, List, ListRow, Pill, Row, Screen, Section, Status, Steps, Txt } from '@/components/ui';
 import { exportFile } from '@/lib/export';
 import { methodLabel } from '@/lib/lesson';
-import { dateLabelFromYmd, hm } from '@/lib/time';
+import { dateLabelFromYmd, hm, ymd } from '@/lib/time';
 import {
   assignFace,
+  clearReadyNotice,
   confirmSession,
   discardSession,
   MATCH_STEPS,
   markCsvExported,
+  markQueuedByHand,
+  openQr,
+  QUEUE_EXPIRY_MS,
+  SERVER_GIVE_UP_MS,
+  SLOW_NOTICE_MS,
   sessionCsv,
   setAllUndecided,
   setMark,
 } from '@/server/api';
-import { useData, useDemo } from '@/server/db';
+import { useData, useDemo, useNow } from '@/server/db';
 import { MATCH_THRESHOLD, rosterOf } from '@/server/matching';
 import { useMatchProgress } from '@/server/progress';
 import type { AttendanceSession, Student } from '@/server/types';
 import { tabular, usePalette } from '@/theme';
+
+const MANUAL_WHY: Record<NonNullable<AttendanceSession['manualReason']>, string> = {
+  chosen: 'marked by hand',
+  camera: 'by hand · camera unavailable',
+  paused: 'by hand · matching paused',
+  server: 'by hand · server did not respond',
+  expired: 'by hand · photo expired offline',
+  failed: 'by hand · matching failed',
+};
 
 type Sheet = { kind: 'unsure'; studentId: string } | { kind: 'face'; faceId: string } | { kind: 'edit'; studentId: string } | null;
 
@@ -34,7 +49,7 @@ export default function SessionScreen() {
   const lesson = d.lessons.find((l) => l.id === s.lessonId)!;
   const cls = d.classes.find((c) => c.id === s.classId)!;
   const title = `${cls.name} ${lesson.subject}`;
-  const subtitle = `${dateLabelFromYmd(s.date)} · ${lesson.start} · ${s.mode === 'manual' ? 'marked by hand' : s.mode === 'video' ? '10-second video' : '1 photo'}`;
+  const subtitle = `${dateLabelFromYmd(s.date)} · ${lesson.start} · ${s.mode === 'manual' ? MANUAL_WHY[s.manualReason ?? 'chosen'] + (s.qr ? ' and class QR' : '') : s.mode === 'video' ? '10-second video' : '1 photo'}`;
 
   if (s.status === 'matching') return <Matching s={s} title={title} subtitle={subtitle} />;
   if (s.status === 'queued') return <Queued s={s} title={title} subtitle={subtitle} />;
@@ -44,9 +59,24 @@ export default function SessionScreen() {
 
 function Matching({ s, title, subtitle }: { s: AttendanceSession; title: string; subtitle: string }) {
   const d = useData();
+  const t = useNow(1000);
   const step = useMatchProgress((x) => x[s.id] ?? 0);
+  const slow = t - (s.capturedAt ?? s.startedAt) > SLOW_NOTICE_MS;
   return (
     <Screen title={title} subtitle={subtitle} back>
+      {slow ? (
+        <Banner
+          tone="warn"
+          title="Matching is taking longer than usual"
+          body="Start teaching; we'll let you know on Today when the list is ready. Or mark the class by hand now."
+          action={
+            <Row>
+              <Btn small kind="primary" label="Back to Today" onPress={() => router.replace('/teacher')} />
+              <Btn small label="Mark by hand" onPress={() => markQueuedByHand(s.id)} />
+            </Row>
+          }
+        />
+      ) : null}
       <View style={{ aspectRatio: 4 / 3, borderRadius: 16, overflow: 'hidden', opacity: step >= 3 ? 0.25 : 1 }}>
         <SampleClassroom looks={rosterOf(d, s.classId).map((x) => x.look)} />
       </View>
@@ -60,32 +90,49 @@ function Matching({ s, title, subtitle }: { s: AttendanceSession; title: string;
 
 function Queued({ s, title, subtitle }: { s: AttendanceSession; title: string; subtitle: string }) {
   const demo = useDemo();
+  const d = useData();
+  const t = useNow(5000);
+  const q = d.queue.find((x) => x.sessionId === s.id);
+  const server = q?.reason === 'server';
+  const captured = s.capturedAt ?? s.startedAt;
+  const limit = captured + (server ? SERVER_GIVE_UP_MS : QUEUE_EXPIRY_MS);
   return (
     <Screen
       title={title}
       subtitle={subtitle}
       back
       footer={
-        <Btn
-          kind="danger"
-          label="Discard capture"
-          onPress={() => {
-            discardSession(s.id);
-            router.back();
-          }}
-        />
+        <>
+          <Btn kind="primary" label="Mark by hand instead" onPress={() => markQueuedByHand(s.id)} />
+          <Btn
+            kind="danger"
+            label="Discard capture"
+            onPress={() => {
+              discardSession(s.id);
+              router.back();
+            }}
+          />
+        </>
       }>
-      <Status icon="queue" tone="warn" title="Saved on this phone" body="No connection. The capture is encrypted and queued on the device. It is matched and then deleted as soon as Wi-Fi is back. You can keep teaching." />
+      {server ? (
+        <Status icon="queue" tone="warn" title="AttendAI isn't responding" body="It's not your Wi-Fi: our server didn't answer. The capture is kept encrypted on this phone and retried automatically. You can keep teaching." />
+      ) : (
+        <Status icon="queue" tone="warn" title="Saved on this phone" body="No connection. The capture is encrypted and queued on the device. It is matched and then deleted as soon as Wi-Fi is back. You can keep teaching." />
+      )}
       <Card>
         <Row>
-          <Pill label="Queued" tone="warn" />
+          <Pill label={server ? 'Retrying' : 'Queued'} tone="warn" />
           <Txt v="small" style={{ flex: 1 }}>
-            Captured at {hm(s.capturedAt ?? s.startedAt)}
+            Captured at {hm(captured)}
+            {server && q ? ` · attempt ${q.attempts}, next try ${q.nextAt <= t ? 'now' : `at ${hm(q.nextAt)}`}` : ''}
           </Txt>
         </Row>
+        <Txt v="tiny" muted>
+          {server ? `If the server still doesn't answer by ${hm(limit)}, the photo is deleted and you mark this lesson by hand.` : `If there is still no connection by ${dateLabelFromYmd(ymd(limit))} ${hm(limit)}, the photo is deleted unmatched and you mark this lesson by hand.`}
+        </Txt>
       </Card>
       <Txt v="tiny" muted center>
-        {demo.online ? 'You are online. Go to Today and tap "Match now".' : 'Turn the network back on in Demo controls to continue.'}
+        {!demo.online ? 'Matching starts by itself when the connection is back.' : server ? 'Retries run in the background.' : 'Back online: matching starts in a moment.'} Marking by hand now deletes the photo without matching it.
       </Txt>
     </Screen>
   );
@@ -107,6 +154,10 @@ function Review({ s, title, subtitle }: { s: AttendanceSession; title: string; s
   const count = (k: string) => roster.filter((x) => mk(x.id)?.proposal === k).length;
   const presentN = roster.filter((x) => mk(x.id)?.present).length;
   const manual = s.mode === 'manual';
+  const qrOpen = !!s.qr && !s.qr.closedAt;
+  const qrCount = roster.filter((x) => mk(x.id)?.method === 'qr').length;
+
+  useEffect(() => clearReadyNotice(s.id), [s.id]);
 
   async function confirm() {
     setBusy(true);
@@ -132,6 +183,22 @@ function Review({ s, title, subtitle }: { s: AttendanceSession; title: string; s
       }
       overlay={<ReviewSheet s={s} sheet={sheet} close={() => setSheet(null)} />}>
       {s.note ? <Banner tone="warn" title="Marking by hand" body={s.note} /> : null}
+      {manual ? (
+        qrOpen ? (
+          <Banner tone="acc" title={`Class QR open · ${qrCount} checked in`} action={<Btn small label="Show the code" onPress={() => router.push(`/teacher/qr/${s.id}`)} style={{ alignSelf: 'flex-start' }} />} />
+        ) : (
+          <Row>
+            <Btn
+              small
+              label={s.qr ? `Reopen class QR (${qrCount} checked in)` : 'Show class QR code'}
+              onPress={() => {
+                openQr(s.id);
+                router.push(`/teacher/qr/${s.id}`);
+              }}
+            />
+          </Row>
+        )
+      ) : null}
       {!manual ? (
         <>
           <Row gap={18} style={{ flexWrap: 'wrap', paddingVertical: 10, borderTopWidth: 1, borderBottomWidth: 1, borderColor: p.line }}>

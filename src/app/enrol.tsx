@@ -4,8 +4,9 @@ import { View } from 'react-native';
 
 import { Capture } from '@/components/camera';
 import { Icon } from '@/components/icons';
-import { Banner, Btn, Screen, Status, Steps, Txt } from '@/components/ui';
-import { checkSelfie, ENROL_STEPS, enrolFace, type QualityChecks } from '@/server/api';
+import { Banner, Btn, Card, Screen, Status, Steps, Txt } from '@/components/ui';
+import { dateTime } from '@/lib/time';
+import { checkSelfie, chooseEnrolHelp, ENROL_STEPS, enrolFace, recordSelfieFail, SELFIE_FIX, SELFIE_TRIES, type QualityChecks } from '@/server/api';
 import { useData } from '@/server/db';
 import { canMatch } from '@/server/matching';
 import { usePalette } from '@/theme';
@@ -59,6 +60,7 @@ export default function Enrol() {
         setPhase('camera');
       }
     } else {
+      recordSelfieFail(st!.id);
       setPhase('camera');
     }
   }
@@ -73,6 +75,42 @@ export default function Enrol() {
     );
 
   const failed = checks && !Object.values(checks).every(Boolean);
+  const fixes = failed ? CHECKS.filter(([k]) => !checks![k]).map(([k]) => SELFIE_FIX[k]) : [];
+  const tries = d.enrolAttempts[st.id]?.failed ?? 0;
+  const choice = d.enrolAttempts[st.id]?.choice;
+  const day = d.school.enrolmentDay;
+
+  if (choice && tries >= SELFIE_TRIES)
+    return (
+      <Screen title="Enrol your face" back footer={<Btn label="Try the selfie again" onPress={() => chooseEnrolHelpReset()} />}>
+        {choice === 'device' ? (
+          <Status icon="mail" title="Link sent to your inbox" body="Open it on another phone or a computer with a camera. Until you enrol, your teacher marks you by hand. Your consent stays valid." />
+        ) : choice === 'school' ? (
+          <Status icon="calendar" title={day ? `Enrolment day: ${dateTime(day)}` : 'Enrol at school'} body={day ? 'Someone will help you take the selfie in a minute. Until then your teacher marks you by hand.' : "Your school hasn't set the enrolment day yet. Ask your class teacher. Until then your teacher marks you by hand."} />
+        ) : (
+          <Status icon="check" title="Skipped for now" body="Your teacher marks you by hand until you enrol. Your consent stays valid, and nothing was sent." />
+        )}
+      </Screen>
+    );
+
+  function chooseEnrolHelpReset() {
+    setChecks(null);
+    setAttempt(0);
+    chooseEnrolHelp(st!.id, undefined);
+  }
+
+  const help = (
+    <Card>
+      <Txt bold>{"Having trouble? That's fine."}</Txt>
+      <Btn label="Try on another device" onPress={() => chooseEnrolHelp(st.id, 'device')} />
+      <Btn label={day ? `Enrol at school on ${dateTime(day)}` : 'Enrol at school'} onPress={() => chooseEnrolHelp(st.id, 'school')} />
+      <Btn kind="ghost" label="Skip for now" onPress={() => chooseEnrolHelp(st.id, 'skip')} />
+      <Txt v="tiny" muted>
+        Until you enrol, your teacher marks you by hand. Your consent stays valid.
+      </Txt>
+    </Card>
+  );
+
   return (
     <Screen title="Enrol your face" subtitle="About 60 seconds" back>
       <Capture
@@ -81,7 +119,8 @@ export default function Enrol() {
         dim={!!failed && !checks!.light}
         goodFrame={!!checks && !failed}
         disabled={phase === 'checking'}
-        hint={phase === 'checking' ? 'Checking quality…' : failed ? (!checks!.light ? 'Too dark. Face a window or turn on a light, then try again.' : 'Look straight at the camera, then try again.') : 'Fit your face in the oval and look at the camera'}
+        hint={phase === 'checking' ? 'Checking quality…' : failed ? `${fixes[0]} Then try again.` : 'Fit your face in the oval and look at the camera'}
+        fallback={help}
         onCapture={(uri) => {
           const tries = checks ? attempt + 1 : attempt;
           setAttempt(tries);
@@ -100,9 +139,11 @@ export default function Enrol() {
           </View>
         ))}
       </View>
+      {fixes.length > 1 ? fixes.slice(1).map((f) => <Txt key={f} v="small" color={p.bad}>{f}</Txt>) : null}
+      {tries >= SELFIE_TRIES && phase === 'camera' ? help : null}
       {err ? <Txt v="small" color={p.bad}>{err}</Txt> : null}
       <Txt v="tiny" muted center>
-        Quality is checked on the phone first. Only a good selfie is sent, turned into 128 numbers and deleted.
+        Quality is checked on the phone first. Only a good selfie is sent, turned into 128 numbers and deleted. Glasses are fine. A head covering that leaves your face visible is fine, and you never need to remove it.
       </Txt>
     </Screen>
   );

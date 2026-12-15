@@ -14,7 +14,7 @@ import { mutate, now, useServer } from './db';
 import { canMatch, rosterOf, simulateMatch } from './matching';
 import { setProgress } from './progress';
 import { inviteEmail } from './seed';
-import type { Answer, AttendanceSession, Db, Dsr, Email, Lang, Plan, Role, StaffRole } from './types';
+import type { Answer, AttendanceSession, Db, Dsr, Email, Incident, IncidentStep, Lang, Plan, QueuedCapture, Role, StaffRole } from './types';
 
 export class OfflineError extends Error {
   constructor() {
@@ -80,7 +80,7 @@ export function signOut() {
 
 /* ───────────────────────── Teacher: capture and matching ───────────────────────── */
 
-export function createSession(lessonId: string, mode: AttendanceSession['mode']): string {
+export function createSession(lessonId: string, mode: AttendanceSession['mode'], manualReason?: AttendanceSession['manualReason']): string {
   const d = db();
   const lesson = d.lessons.find((l) => l.id === lessonId)!;
   const id = uid('ses');
@@ -94,6 +94,7 @@ export function createSession(lessonId: string, mode: AttendanceSession['mode'])
       date: ymd(t),
       status: mode === 'manual' ? 'review' : 'matching',
       mode,
+      manualReason: mode === 'manual' ? (manualReason ?? 'chosen') : undefined,
       startedAt: t,
       marks:
         mode === 'manual'
@@ -113,9 +114,49 @@ export const MATCH_STEPS = [
   'Deleting the photo from the server',
 ];
 
+export class ServerDownError extends Error {
+  constructor() {
+    super("AttendAI isn't responding. It's not your Wi-Fi.");
+  }
+}
+
+const MINUTE = 60_000;
+/** Retry delays after the server did not answer: 1, 2, 4, then every 8 minutes. */
+const RETRY_MINUTES = [1, 2, 4, 8];
+/** A capture waiting for our server is given up after 10 minutes; the teacher marks by hand. */
+export const SERVER_GIVE_UP_MS = 10 * MINUTE;
+/** A capture queued offline is deleted unmatched after 24 hours. */
+export const QUEUE_EXPIRY_MS = 24 * HOUR;
+/** After this long without a result, the teacher is told matching is slow and can leave. */
+export const SLOW_NOTICE_MS = 30_000;
+
+/** Sessions whose matching is running in this app right now (not persisted). */
+const running = new Set<string>();
+let processing = false;
+
+/** Keep the capture's address for later, unless it is too big to store on the device. */
+function storableUri(uri?: string) {
+  return uri && uri.length < 1_500_000 ? uri : undefined;
+}
+
+function enqueue(d: Db, sessionId: string, reason: QueuedCapture['reason'], fileUri?: string) {
+  const s = d.sessions.find((x) => x.id === sessionId);
+  if (!s) return;
+  s.status = 'queued';
+  const q = d.queue.find((x) => x.sessionId === sessionId);
+  const delay = (attempts: number) => (reason === 'server' ? RETRY_MINUTES[Math.min(attempts - 1, RETRY_MINUTES.length - 1)] * MINUTE : 0);
+  if (q) {
+    q.reason = reason;
+    q.attempts += 1;
+    q.nextAt = now() + delay(q.attempts);
+  } else {
+    d.queue.push({ id: uid('q'), sessionId, at: now(), reason, attempts: 1, nextAt: now() + delay(1), fileUri: storableUri(fileUri) });
+  }
+}
+
 /**
- * Upload a class photo or video and match it. When offline, the capture is queued on the device
- * (encrypted) and matched later. The local file is deleted as soon as matching finishes.
+ * Upload a class photo or video and match it. When offline, or when our server does not answer, the capture is
+ * queued on the device (encrypted) and retried later. The local file is deleted as soon as matching finishes.
  */
 export async function uploadCapture(sessionId: string, fileUri: string | undefined, onStep: (i: number) => void): Promise<'review' | 'queued'> {
   mutate((d) => {
@@ -123,103 +164,227 @@ export async function uploadCapture(sessionId: string, fileUri: string | undefin
     s.capturedAt = now();
   });
   if (!useServer.getState().demo.online) {
-    mutate((d) => {
-      const s = d.sessions.find((x) => x.id === sessionId)!;
-      s.status = 'queued';
-      d.queue.push({ id: uid('q'), sessionId, at: now() });
-    });
-    pendingFiles[sessionId] = fileUri;
+    mutate((d) => enqueue(d, sessionId, 'offline', fileUri));
     return 'queued';
   }
   try {
-    await runMatching(sessionId, fileUri, onStep);
+    await runMatching(sessionId, fileUri, onStep, false);
   } catch (e) {
-    if (e instanceof OfflineError) {
-      // Connection dropped during upload: keep the capture on the device and retry later.
-      mutate((d) => {
-        const s = d.sessions.find((x) => x.id === sessionId)!;
-        s.status = 'queued';
-        if (!d.queue.some((q) => q.sessionId === sessionId)) d.queue.push({ id: uid('q'), sessionId, at: now() });
-      });
-      pendingFiles[sessionId] = fileUri;
+    if (e instanceof OfflineError || e instanceof ServerDownError) {
+      // Keep the capture on the device and retry later.
+      const reason = e instanceof OfflineError ? 'offline' : 'server';
+      mutate((d) => enqueue(d, sessionId, reason, fileUri));
       return 'queued';
     }
     // Matching not possible (e.g. paused by the DPO): fall back to marking by hand, nothing is lost.
     deleteLocalFile(fileUri);
-    fallBackToManual(sessionId, e instanceof Error ? e.message : 'Matching failed');
+    fallBackToManual(sessionId, e instanceof Error ? e.message : 'Matching failed', db().dpia.processingPaused ? 'paused' : 'failed');
   }
   return 'review';
 }
 
-function fallBackToManual(sessionId: string, reason: string) {
+function fallBackToManual(sessionId: string, reason: string, why: NonNullable<AttendanceSession['manualReason']>, notify = false) {
   mutate((d) => {
-    const s = d.sessions.find((x) => x.id === sessionId)!;
+    const s = d.sessions.find((x) => x.id === sessionId);
+    if (!s) return;
     s.mode = 'manual';
+    s.manualReason = why;
     s.status = 'review';
     s.note = reason;
+    s.readyNotice = notify || undefined;
     for (const st of rosterOf(d, s.classId)) if (!s.marks[st.id]) s.marks[st.id] = { present: null, method: 'teacher', proposal: 'optout' };
     d.queue = d.queue.filter((q) => q.sessionId !== sessionId);
   });
 }
 
-const pendingFiles: Record<string, string | undefined> = {};
-
-async function runMatching(sessionId: string, fileUri: string | undefined, onStepCb: (i: number) => void) {
+async function runMatching(sessionId: string, fileUri: string | undefined, onStepCb: (i: number) => void, fromQueue: boolean) {
   const onStep = (i: number) => {
     setProgress(sessionId, i);
     onStepCb(i);
   };
-  onStep(0);
-  await call(700);
-  onStep(1);
-  await wait(700);
-  onStep(2);
-  await wait(650);
-  const d = db();
-  const s = d.sessions.find((x) => x.id === sessionId)!;
-  if (d.dpia.processingPaused) throw new Error('Face matching is paused by the school DPO. Mark the class by hand.');
-  const first = !d.sessions.some((x) => x.teacherId === s.teacherId && x.status === 'confirmed' && x.date === s.date);
-  const result = simulateMatch(d, s, { forceExamples: first });
-  deleteLocalFile(fileUri);
-  onStep(3);
-  await wait(450);
-  mutate((x) => {
-    const ses = x.sessions.find((y) => y.id === sessionId)!;
-    ses.marks = result.marks;
-    ses.unknownFaces = result.unknownFaces;
-    ses.facesDetected = result.facesDetected;
-    ses.photoDeletedAt = now();
-    ses.status = 'review';
-    x.queue = x.queue.filter((q) => q.sessionId !== sessionId);
-  });
-  onStep(4);
+  const slow = () => useServer.getState().demo.server === 'slow';
+  running.add(sessionId);
+  try {
+    onStep(0);
+    await call(slow() ? 3000 : 700);
+    if (useServer.getState().demo.server === 'down') throw new ServerDownError();
+    onStep(1);
+    await wait(slow() ? 21_000 : 700);
+    onStep(2);
+    await wait(slow() ? 21_000 : 650);
+    const d = db();
+    const s = d.sessions.find((x) => x.id === sessionId);
+    // The teacher marked the class by hand meanwhile: the photo is not needed any more.
+    if (!s || s.mode === 'manual' || s.status === 'confirmed') {
+      deleteLocalFile(fileUri);
+      return;
+    }
+    if (d.dpia.processingPaused) throw new Error('Face matching is paused by the school DPO. Mark the class by hand.');
+    const first = !d.sessions.some((x) => x.teacherId === s.teacherId && x.status === 'confirmed' && x.date === s.date);
+    const result = simulateMatch(d, s, { forceExamples: first });
+    deleteLocalFile(fileUri);
+    onStep(3);
+    await wait(450);
+    mutate((x) => {
+      const ses = x.sessions.find((y) => y.id === sessionId);
+      if (!ses) return;
+      ses.marks = result.marks;
+      ses.unknownFaces = result.unknownFaces;
+      ses.facesDetected = result.facesDetected;
+      ses.photoDeletedAt = now();
+      ses.status = 'review';
+      // Tell the teacher when the list became ready while they were away.
+      if (fromQueue || now() - (ses.capturedAt ?? ses.startedAt) > SLOW_NOTICE_MS) ses.readyNotice = true;
+      x.queue = x.queue.filter((q) => q.sessionId !== sessionId);
+    });
+    onStep(4);
+  } finally {
+    running.delete(sessionId);
+  }
 }
 
-/** Process captures queued while offline. */
-export async function processQueue(onProgress?: (done: number, total: number) => void) {
-  const items = [...db().queue];
+/**
+ * Process queued captures. By default only those whose retry time has come; `all` retries every one now
+ * (the teacher tapped "Match now", or the network just came back).
+ */
+export async function processQueue(onProgress?: (done: number, total: number) => void, all = true) {
+  if (processing) return 0;
+  processing = true;
   let done = 0;
-  for (const q of items) {
-    mutate((d) => {
-      const s = d.sessions.find((x) => x.id === q.sessionId);
-      if (s) s.status = 'matching';
-    });
-    try {
-      await runMatching(q.sessionId, pendingFiles[q.sessionId], () => {});
-    } catch (e) {
-      if (e instanceof OfflineError) break;
-      fallBackToManual(q.sessionId, e instanceof Error ? e.message : 'Matching failed');
+  try {
+    const t = now();
+    const items = db().queue.filter((q) => all || q.nextAt <= t);
+    for (const q of items) {
+      if (!useServer.getState().demo.online) break;
+      if (!db().queue.some((x) => x.id === q.id)) continue;
+      mutate((d) => {
+        const s = d.sessions.find((x) => x.id === q.sessionId);
+        if (s) s.status = 'matching';
+      });
+      try {
+        await runMatching(q.sessionId, q.fileUri, () => {}, true);
+      } catch (e) {
+        if (e instanceof OfflineError) {
+          mutate((d) => enqueue(d, q.sessionId, 'offline'));
+          break;
+        }
+        if (e instanceof ServerDownError) {
+          mutate((d) => enqueue(d, q.sessionId, 'server'));
+          continue;
+        }
+        deleteLocalFile(q.fileUri);
+        fallBackToManual(q.sessionId, e instanceof Error ? e.message : 'Matching failed', db().dpia.processingPaused ? 'paused' : 'failed', true);
+      }
+      onProgress?.(++done, items.length);
     }
-    delete pendingFiles[q.sessionId];
-    onProgress?.(++done, items.length);
+  } finally {
+    processing = false;
   }
   return done;
 }
 
+/** Give up on captures that waited too long: 24 hours offline, or 10 minutes for our server. */
+export function expireQueue(): number {
+  const t = now();
+  const d0 = db();
+  let n = 0;
+  for (const q of d0.queue) {
+    const s = d0.sessions.find((x) => x.id === q.sessionId);
+    if (!s) continue;
+    const age = t - (s.capturedAt ?? q.at);
+    if (q.reason === 'offline' && age > QUEUE_EXPIRY_MS) {
+      deleteLocalFile(q.fileUri);
+      fallBackToManual(s.id, 'The photo expired before it could be matched (24 hours without a connection). It was deleted. Please mark this lesson by hand.', 'expired', true);
+      n++;
+    } else if (q.reason === 'server' && age > SERVER_GIVE_UP_MS) {
+      deleteLocalFile(q.fileUri);
+      fallBackToManual(s.id, "Our server didn't respond in time. The photo was deleted. Please mark this lesson by hand.", 'server', true);
+      n++;
+    }
+  }
+  // Matching that stopped with the app (for example a reload mid-way) goes back to the queue.
+  for (const s of d0.sessions) {
+    if (s.status === 'matching' && !running.has(s.id) && !d0.queue.some((q) => q.sessionId === s.id)) mutate((d) => enqueue(d, s.id, 'server'));
+  }
+  if (n) mutate((d) => audit(d, `Gave up on ${n} queued capture${n === 1 ? '' : 's'}; photos deleted, lessons switched to marking by hand`, 'attendance', 'System'));
+  return n;
+}
+
+/** The teacher marks the class by hand while the photo still waits: the photo is deleted unmatched. */
+export function markQueuedByHand(sessionId: string) {
+  const q = db().queue.find((x) => x.sessionId === sessionId);
+  deleteLocalFile(q?.fileUri);
+  fallBackToManual(sessionId, 'You marked this lesson by hand. The queued photo was deleted without being matched.', 'chosen');
+  mutate((d) => {
+    const s = d.sessions.find((x) => x.id === sessionId);
+    if (s) s.readyNotice = undefined;
+  });
+}
+
+export function clearReadyNotice(sessionId: string) {
+  if (!db().sessions.find((x) => x.id === sessionId)?.readyNotice) return;
+  mutate((d) => {
+    const s = d.sessions.find((x) => x.id === sessionId);
+    if (s) s.readyNotice = undefined;
+  });
+}
+
 export function discardSession(sessionId: string) {
+  const q = db().queue.find((x) => x.sessionId === sessionId);
+  deleteLocalFile(q?.fileUri);
   mutate((d) => {
     d.sessions = d.sessions.filter((s) => s.id !== sessionId);
-    d.queue = d.queue.filter((q) => q.sessionId !== sessionId);
+    d.queue = d.queue.filter((q2) => q2.sessionId !== sessionId);
+  });
+}
+
+/* ───────────────────────── Teacher: manual and class QR ───────────────────────── */
+
+/** Count how often a teacher chose to mark by hand; after 3 the app offers to start with manual. */
+export function recordManualPick(teacherId: string) {
+  mutate((d) => {
+    const p = (d.teacherPrefs[teacherId] ??= { manualPicks: 0 });
+    p.manualPicks += 1;
+  });
+}
+
+export function setManualFirst(teacherId: string, on: boolean) {
+  mutate((d) => {
+    const p = (d.teacherPrefs[teacherId] ??= { manualPicks: 0 });
+    p.manualFirst = on;
+    p.asked = true;
+    if (!on) p.manualPicks = 0;
+  });
+}
+
+export function openQr(sessionId: string) {
+  mutate((d) => {
+    const s = d.sessions.find((x) => x.id === sessionId)!;
+    s.qr = { openedAt: now() };
+    audit(d, `Opened class QR check-in for ${d.classes.find((c) => c.id === s.classId)!.name}`, 'attendance');
+  });
+}
+
+export function closeQr(sessionId: string) {
+  mutate((d) => {
+    const s = d.sessions.find((x) => x.id === sessionId);
+    if (s?.qr && !s.qr.closedAt) s.qr.closedAt = now();
+  });
+}
+
+/** Class QR sessions a student can check in to right now (open, in review, opened within the last hour). */
+export function openQrFor(d: Db, classId: string, t: number) {
+  return d.sessions.filter((s) => s.classId === classId && s.status === 'review' && s.qr && !s.qr.closedAt && s.qr.openedAt > t - HOUR);
+}
+
+export async function checkInQr(sessionId: string, studentId: string) {
+  await call(400);
+  mutate((d) => {
+    const s = d.sessions.find((x) => x.id === sessionId)!;
+    if (!s.qr || s.qr.closedAt || s.status !== 'review') throw new Error('This class QR code is closed. Ask your teacher.');
+    const prev = s.marks[studentId] ?? { present: null, method: 'teacher', proposal: 'optout' };
+    s.marks[studentId] = { ...prev, present: true, method: 'qr', at: now() };
+    audit(d, `${nameOf(d, studentId)} checked in with the class QR code`, 'attendance', 'System');
   });
 }
 
@@ -380,11 +545,85 @@ export async function answerConsent(studentId: string, who: 'student' | 'parent'
 
 export type QualityChecks = { light: boolean; sharp: boolean; angle: boolean; one: boolean };
 
-/** Quality checks on a selfie (light, blur, angle, one face). The first try fails on light half the time, as in real life. */
+/**
+ * Quality checks on a selfie (light, blur, angle, one face), run on the phone. The Demo controls choose how the
+ * simulation behaves: random (the first try often fails on light, as in real life), fail the first try, always pass,
+ * or always fail (to show the way out after 3 tries).
+ */
 export async function checkSelfie(attempt: number): Promise<QualityChecks> {
   await wait(700);
-  const fail = attempt === 0 && Math.random() < 0.5;
-  return { light: !fail, sharp: true, angle: attempt > 0 || Math.random() > 0.15, one: true };
+  const mode = useServer.getState().demo.selfie;
+  if (mode === 'pass') return { light: true, sharp: true, angle: true, one: true };
+  if (mode === 'failFirst') return { light: attempt > 0, sharp: true, angle: true, one: true };
+  if (mode === 'fail') {
+    const k = attempt % 4;
+    return { light: k !== 0, sharp: k !== 1, angle: k !== 2, one: k !== 3 };
+  }
+  const r = Math.random();
+  if (attempt === 0) return { light: r >= 0.5, sharp: true, angle: r < 0.5 || Math.random() > 0.15, one: true };
+  return { light: true, sharp: r > 0.08, angle: true, one: r < 0.08 || Math.random() > 0.05 };
+}
+
+/** What to do about each failed check, in one sentence. */
+export const SELFIE_FIX: Record<keyof QualityChecks, string> = {
+  light: 'Too dark. Face a window or turn on a light.',
+  sharp: 'Blurry. Hold the phone still or wipe the lens.',
+  angle: 'Look straight at the camera, with your face inside the oval.',
+  one: 'Someone else is in the picture. Make sure only you are in the frame.',
+};
+
+/** After this many failed tries the student is offered another way to enrol. */
+export const SELFIE_TRIES = 3;
+
+export function recordSelfieFail(studentId: string) {
+  mutate((d) => {
+    const a = (d.enrolAttempts[studentId] ??= { failed: 0, lastAt: now() });
+    a.failed += 1;
+    a.lastAt = now();
+  });
+}
+
+/** The student's choice after 3 failed tries. "device" e-mails the enrolment link to the student. */
+export function chooseEnrolHelp(studentId: string, choice: 'device' | 'school' | 'skip' | undefined) {
+  mutate((d) => {
+    const a = (d.enrolAttempts[studentId] ??= { failed: 0, lastAt: now() });
+    a.choice = choice;
+    if (!choice) return;
+    const st = d.students.find((x) => x.id === studentId)!;
+    if (choice === 'device') {
+      mail(d, {
+        to: st.email,
+        subject: 'Your enrolment link for another device',
+        body: `Hi ${st.first},\n\nOpen this link on another phone or a computer with a camera to take your selfie. Until you enrol, your teacher marks you by hand. Your consent stays valid.`,
+        action: { label: 'Enrol my face', href: `/enrol?student=${studentId}` },
+      });
+    }
+    audit(d, `${st.first} ${st.last} could not enrol after ${a.failed} tries and chose: ${choice === 'device' ? 'another device' : choice === 'school' ? 'enrolment day at school' : 'skip for now'}`, 'data', 'System');
+  });
+}
+
+export function setEnrolmentDay(t: number) {
+  mutate((d) => {
+    d.school.enrolmentDay = t;
+    audit(d, `Set the enrolment day to ${dateTime(t)}`, 'admin');
+  });
+}
+
+/** Invite a student who could not enrol to the enrolment day. */
+export async function inviteToEnrolmentDay(studentId: string) {
+  await call(400);
+  mutate((d) => {
+    const st = d.students.find((x) => x.id === studentId)!;
+    const day = d.school.enrolmentDay;
+    mail(d, {
+      to: st.email,
+      subject: 'Enrolment day: we will help you with the selfie',
+      body: `Hi ${st.first},\n\n${day ? `Come to the enrolment day on ${dateTime(day)}.` : 'The school will tell you the date of the next enrolment day.'} Someone will help you take the selfie in a minute. Until then your teacher marks you by hand.`,
+    });
+    const a = d.enrolAttempts[studentId];
+    if (a) a.invitedAt = now();
+    audit(d, `Invited ${st.first} ${st.last} to the enrolment day`, 'admin');
+  });
 }
 
 export const ENROL_STEPS = ['Turning the selfie into 128 numbers', "Encrypting with the school's key (KMS)", 'Deleting the selfie'];
@@ -645,22 +884,152 @@ export async function fulfilDsr(id: string): Promise<{ file?: { name: string; co
   return { file };
 }
 
-export async function startIncident() {
+const step = (id: string, label: string, done?: { at: number; by: string }): IncidentStep => ({ id, label, doneAt: done?.at, by: done?.by });
+
+/**
+ * Open a simulated security incident. "account": a teacher account was misused (attendance lists only).
+ * "templates": encrypted face templates of one class may have been copied (biometric data, high risk).
+ */
+export async function startIncident(kind: Incident['kind'] = 'account') {
   await wait(300);
   mutate((d) => {
-    d.incidents.unshift({
-      id: uid('inc'),
-      openedAt: now(),
-      title: 'Possible unauthorised access to a teacher account',
-      what: 'A teacher account signed in from an unknown device and viewed 3 class lists. MFA blocked a second attempt.',
-      data: 'Attendance records of 3.A, 3.B and 4.B (79 students). No face templates and no photos: templates are encrypted with the school key and were not accessed.',
-      measures: 'Sessions revoked, password reset forced, account locked until the teacher re-enrols MFA. GuardDuty alert reviewed.',
-      status: 'open',
-    });
+    const t = now();
+    const sys = { at: t, by: 'AttendAI, automatically' };
+    const teacher = d.staff.find((s) => s.role === 'teacher' && s.name.startsWith('Marcus')) ?? d.staff.find((s) => s.role === 'teacher')!;
+    const cls = d.classes.find((c) => c.id === '3B') ?? d.classes[0];
+    const inClass = d.students.filter((s) => s.classId === cls.id && s.status === 'active');
+    const affectedIds = inClass.filter((s) => d.templates[s.id]).map((s) => s.id);
+    const withTpl = affectedIds.length;
+    const inc: Incident =
+      kind === 'account'
+        ? {
+            id: uid('inc'),
+            kind,
+            openedAt: t,
+            title: 'Teacher account misused',
+            what: `${teacher.name}'s account signed in from an unknown device and viewed 3 class lists. MFA blocked a second attempt.`,
+            data: 'Attendance records of 3.A, 3.B and 4.B (79 students). No face templates and no photos: templates are encrypted with the school key and were not accessed.',
+            highRisk: false,
+            lockedStaffId: teacher.id,
+            steps: [
+              step('revoke', 'Sessions revoked', sys),
+              step('reset', 'Password reset forced', sys),
+              step('lock', `${teacher.name.split(' ')[0]}'s account locked`, sys),
+              step('review', 'Security alert reviewed'),
+              step('resetup', `${teacher.name.split(' ')[0]} set up sign-in again`),
+            ],
+            timeline: [{ at: t, text: 'Unknown-device sign-in detected; sessions revoked, password reset forced, account locked' }],
+            warned: {},
+            status: 'open',
+          }
+        : {
+            id: uid('inc'),
+            kind,
+            openedAt: t,
+            title: 'Face templates possibly exposed',
+            what: `A misconfigured backup copy of the ${cls.name} template store was readable for 40 minutes. Access logs show one unknown download.`,
+            data: `Encrypted face templates of ${withTpl} students in ${cls.name} (biometric data). The templates are encrypted with the school's own key, which was not exposed. No photos are stored.`,
+            highRisk: true,
+            classId: cls.id,
+            affectedIds,
+            steps: [
+              step('close', 'Backup copy made private', sys),
+              step('rotate', "School's encryption key rotated", sys),
+              step('logs', 'Template access logs reviewed'),
+              step('pause', 'Face matching paused for the school'),
+              step('notice', 'Students and parents told (Art. 34)'),
+            ],
+            timeline: [{ at: t, text: 'Readable backup copy detected; made private and encryption key rotated' }],
+            warned: {},
+            status: 'open',
+          };
+    d.incidents.unshift(inc);
+    if (inc.lockedStaffId) {
+      const st = d.staff.find((s) => s.id === inc.lockedStaffId);
+      if (st) st.locked = true;
+    }
     const dpo = d.staff.find((s) => s.role === 'dpo')!;
     const dir = d.staff.find((s) => s.role === 'director')!;
-    for (const to of [dpo.email, dir.email]) mail(d, { to, subject: 'Security incident: action may be needed within 72 h', body: 'AttendAI detected a possible personal data breach. The facts and a pre-filled breach report are in the admin console.' });
-    audit(d, 'Security incident opened and reported to the school (GDPR Art. 33 clock started)', 'security', 'System');
+    for (const to of [dpo.email, dir.email]) mail(d, { to, subject: `Security incident: ${inc.title.toLowerCase()}`, body: 'AttendAI detected a possible personal data breach. The facts, the steps taken and a pre-filled breach report are in the DPO console. The school must notify ÚOOÚ within 72 hours.' });
+    audit(d, `Security incident opened: ${inc.title} (GDPR Art. 33 clock started)`, 'security', 'System');
+  });
+}
+
+function incidentLog(d: Db, id: string, text: string) {
+  const i = d.incidents.find((x) => x.id === id);
+  if (i) i.timeline.push({ at: now(), text });
+}
+
+function doneStep(d: Db, i: Incident, stepId: string, by: string) {
+  const st = i.steps.find((x) => x.id === stepId);
+  if (!st || st.doneAt) return;
+  st.doneAt = now();
+  st.by = by;
+  i.timeline.push({ at: now(), text: `${st.label} · ${by}` });
+}
+
+export function completeIncidentStep(id: string, stepId: string) {
+  mutate((d) => {
+    const i = d.incidents.find((x) => x.id === id)!;
+    doneStep(d, i, stepId, actor());
+    audit(d, `Incident step done: ${i.steps.find((x) => x.id === stepId)?.label}`, 'security');
+  });
+}
+
+/** Pause face matching from the incident screen; completes the incident step. */
+export function pauseForIncident(id: string) {
+  setProcessingPaused(true);
+  mutate((d) => {
+    const i = d.incidents.find((x) => x.id === id)!;
+    doneStep(d, i, 'pause', actor());
+  });
+}
+
+/** Short notice to the students and parents affected (GDPR Art. 34), in their language. */
+export function incidentNotice(i: Incident, d: Db, lang: Lang): { subject: string; body: string } {
+  const cls = d.classes.find((c) => c.id === i.classId)?.name ?? '';
+  if (lang === 'cs')
+    return {
+      subject: 'Důležité: možný únik šablon obličeje',
+      body: `Dobrý den,\n\nzáloha šifrovaných šablon obličeje třídy ${cls} byla 40 minut přístupná. Šablony jsou šifrované klíčem školy, který unikl nebyl, a nejsou z nich vidět fotografie. Klíč jsme vyměnili a rozpoznávání obličejů je pozastaveno.\n\nNemusíte nic dělat. Souhlas můžete kdykoli odvolat; šablona se pak smaže do 24 hodin.\n\nKontakt: pověřenec pro ochranu osobních údajů školy.`,
+    };
+  if (lang === 'sk')
+    return {
+      subject: 'Dôležité: možný únik šablón tváre',
+      body: `Dobrý deň,\n\nzáloha šifrovaných šablón tváre triedy ${cls} bola 40 minút prístupná. Šablóny sú šifrované kľúčom školy, ktorý neunikol, a nie sú z nich vidieť fotografie. Kľúč sme vymenili a rozpoznávanie tvárí je pozastavené.\n\nNemusíte nič robiť. Súhlas môžete kedykoľvek odvolať; šablóna sa potom zmaže do 24 hodín.\n\nKontakt: zodpovedná osoba školy.`,
+    };
+  return {
+    subject: 'Important: face templates may have been exposed',
+    body: `Hello,\n\nA backup copy of the encrypted face templates of class ${cls} was readable for 40 minutes. The templates are encrypted with the school's key, which was not exposed, and no photos can be made from them. We changed the key and paused face matching.\n\nYou don't need to do anything. You can withdraw consent at any time; the template is then deleted within 24 hours.\n\nContact: the school's data protection officer.`,
+  };
+}
+
+export async function sendIncidentNotice(id: string, lang: Lang) {
+  await call(600);
+  mutate((d) => {
+    const i = d.incidents.find((x) => x.id === id)!;
+    const n = incidentNotice(i, d, lang);
+    let count = 0;
+    for (const st of d.students.filter((s) => (i.affectedIds ?? []).includes(s.id))) {
+      mail(d, { to: st.email, ...n });
+      count++;
+      const parent = d.parents.find((p) => p.id === st.parentId);
+      if (parent) {
+        mail(d, { to: parent.email, ...n });
+        count++;
+      }
+    }
+    i.noticeSentAt = now();
+    doneStep(d, i, 'notice', actor());
+    incidentLog(d, id, `Notice sent to ${count} students and parents (${lang.toUpperCase()})`);
+    audit(d, `Sent an incident notice to ${count} students and parents (GDPR Art. 34)`, 'security');
+  });
+}
+
+export function setDelayReason(id: string, reason: string) {
+  mutate((d) => {
+    const i = d.incidents.find((x) => x.id === id)!;
+    i.delayReason = reason;
   });
 }
 
@@ -669,8 +1038,45 @@ export function setIncidentStatus(id: string, status: 'notified' | 'closed') {
     const i = d.incidents.find((x) => x.id === id)!;
     i.status = status;
     if (status === 'notified') i.notifiedAt = now();
+    incidentLog(d, id, status === 'notified' ? 'ÚOOÚ notified' : 'Incident closed');
     audit(d, status === 'notified' ? 'Notified ÚOOÚ about the incident' : 'Closed the incident', 'security');
   });
+}
+
+/** A locked staff member sets up sign-in again (new password and MFA through the school account). */
+export async function setUpSignInAgain(staffId: string) {
+  await call(800);
+  mutate((d) => {
+    const st = d.staff.find((s) => s.id === staffId)!;
+    st.locked = false;
+    for (const i of d.incidents.filter((x) => x.lockedStaffId === staffId)) doneStep(d, i, 'resetup', st.name);
+    audit(d, `${st.name} set up sign-in again after the account was locked`, 'security', st.name);
+  });
+}
+
+/** E-mail the DPO and the director when 24 hours and 6 hours are left to notify the authority. */
+export function incidentWarnings(): number {
+  const t = now();
+  let sent = 0;
+  const due = db().incidents.filter((i) => i.status === 'open' && ((!i.warned.h24 && i.openedAt + 48 * HOUR <= t) || (!i.warned.h6 && i.openedAt + 66 * HOUR <= t)));
+  if (!due.length) return 0;
+  mutate((d) => {
+    const dpo = d.staff.find((s) => s.role === 'dpo')!;
+    const dir = d.staff.find((s) => s.role === 'director')!;
+    for (const i0 of due) {
+      const i = d.incidents.find((x) => x.id === i0.id)!;
+      const left = i.openedAt + 72 * HOUR - t;
+      const which = left <= 6 * HOUR ? 'h6' : 'h24';
+      if (i.warned[which]) continue;
+      i.warned[which] = true;
+      if (which === 'h6') i.warned.h24 = true;
+      const label = which === 'h6' ? '6 hours' : '24 hours';
+      for (const to of [dpo.email, dir.email]) mail(d, { to, subject: `Incident: ${left > 0 ? `less than ${label} left` : 'the 72 hours have passed'} to notify ÚOOÚ`, body: `"${i.title}" is still open. ${left > 0 ? `Less than ${label} are left to notify the authority.` : 'The deadline has passed. Notify ÚOOÚ now and give the reason for the delay in the report.'}` });
+      i.timeline.push({ at: t, text: left > 0 ? `Deadline warning sent: less than ${label} left` : 'Deadline warning sent: the 72 hours have passed' });
+      sent++;
+    }
+  });
+  return sent;
 }
 
 export function auditCsv(d: Db): string {
@@ -732,3 +1138,11 @@ export function runRetention(): number {
   return deleted;
 }
 
+/** All background jobs of the simulated server: retention, queue expiry and retries, incident deadline warnings. */
+export function runJobs(): number {
+  const deleted = runRetention();
+  expireQueue();
+  incidentWarnings();
+  if (useServer.getState().demo.online && db().queue.some((q) => q.nextAt <= now())) void processQueue(undefined, false);
+  return deleted;
+}

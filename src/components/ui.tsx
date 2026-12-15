@@ -18,6 +18,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { hm } from '@/lib/time';
 import { signOut } from '@/server/api';
 import { useDemo, useSession } from '@/server/db';
 import { tabular, type Tone, toneColors, usePalette } from '@/theme';
@@ -83,6 +84,13 @@ export function Screen({
         <View style={{ backgroundColor: p.warnSoft, paddingVertical: 4, paddingHorizontal: 16 }}>
           <Txt v="tiny" color={p.warn} center bold>
             Offline · changes are queued on this device
+          </Txt>
+        </View>
+      ) : null}
+      {demo.online && demo.server === 'down' && session ? (
+        <View style={{ backgroundColor: p.badSoft, paddingVertical: 4, paddingHorizontal: 16 }}>
+          <Txt v="tiny" color={p.bad} center bold>
+            AttendAI matching is down{demo.serverDownSince ? ` since ${hm(demo.serverDownSince)}` : ''} · take attendance by hand, nothing else is affected
           </Txt>
         </View>
       ) : null}

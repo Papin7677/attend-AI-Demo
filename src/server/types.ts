@@ -13,6 +13,8 @@ export type Staff = {
   provider: 'microsoft' | 'google';
   active: boolean;
   look: Look;
+  /** Locked after a security incident until the person sets up sign-in again. */
+  locked?: boolean;
 };
 
 export type Student = {
@@ -65,7 +67,7 @@ export type Template = {
   fingerprint: string;
 };
 
-export type MarkMethod = 'face' | 'teacher' | 'late' | 'not-seen';
+export type MarkMethod = 'face' | 'teacher' | 'late' | 'not-seen' | 'qr';
 
 export type Mark = {
   present: boolean | null;
@@ -99,6 +101,12 @@ export type AttendanceSession = {
   editedAfterConfirm?: boolean;
   /** Why the session switched to manual marking, if it did. */
   note?: string;
+  /** Why the lesson was marked by hand, so speed and accuracy statistics count real photos only. */
+  manualReason?: 'chosen' | 'camera' | 'paused' | 'server' | 'expired' | 'failed';
+  /** Class QR check-in, open while the teacher shows the code. */
+  qr?: { openedAt: number; closedAt?: number };
+  /** The list became ready while the teacher was away (queued or slow matching): show a notice. */
+  readyNotice?: boolean;
 };
 
 export type Email = {
@@ -125,13 +133,28 @@ export type Dsr = {
   doneAt?: number;
 };
 
+export type IncidentStep = { id: string; label: string; doneAt?: number; by?: string };
+
 export type Incident = {
   id: string;
+  kind: 'account' | 'templates';
   openedAt: number;
   title: string;
   what: string;
   data: string;
-  measures: string;
+  /** High risk to the people affected: they must be told too (GDPR Art. 34). */
+  highRisk: boolean;
+  steps: IncidentStep[];
+  timeline: { at: number; text: string }[];
+  /** Staff account locked by the incident, if any. */
+  lockedStaffId?: string;
+  /** Class whose students are affected (template case). */
+  classId?: string;
+  /** Students whose data was affected: they (and their parents) get the Art. 34 notice. */
+  affectedIds?: string[];
+  warned: { h24?: boolean; h6?: boolean };
+  delayReason?: string;
+  noticeSentAt?: number;
   status: 'open' | 'notified' | 'closed';
   notifiedAt?: number;
 };
@@ -159,11 +182,24 @@ export type Licence = {
 
 export type Invoice = { id: string; year: string; plan: Plan; students: number; amount: number; issuedAt: number; status: 'issued' | 'paid' | 'waived' };
 
-export type QueuedCapture = { id: string; sessionId: string; at: number };
+export type QueuedCapture = {
+  id: string;
+  sessionId: string;
+  at: number;
+  /** Why it waits: the phone is offline, or our server did not answer. */
+  reason: 'offline' | 'server';
+  attempts: number;
+  /** Earliest time of the next automatic retry. */
+  nextAt: number;
+  /** The capture on the device, kept across reloads until it is matched or deleted. */
+  fileUri?: string;
+};
+
+export type EnrolAttempts = { failed: number; lastAt: number; choice?: 'device' | 'school' | 'skip'; invitedAt?: number };
 
 export type Db = {
   version: number;
-  school: { id: string; name: string; sis: string; lastSisSync: number };
+  school: { id: string; name: string; sis: string; lastSisSync: number; enrolmentDay?: number };
   staff: Staff[];
   students: Student[];
   parents: Parent[];
@@ -183,8 +219,22 @@ export type Db = {
   invoices: Invoice[];
   queue: QueuedCapture[];
   vendorTickets: { id: string; at: number; text: string }[];
+  /** Failed selfie tries per student, for the "needs help" list. */
+  enrolAttempts: Record<string, EnrolAttempts>;
+  /** Per teacher: how often they chose to mark by hand, and whether manual comes first. */
+  teacherPrefs: Record<string, { manualPicks: number; manualFirst?: boolean; asked?: boolean }>;
 };
 
-export type Demo = { online: boolean; clockOffset: number };
+export type Demo = {
+  online: boolean;
+  clockOffset: number;
+  /** Simulated recognition server. */
+  server: 'normal' | 'slow' | 'down';
+  serverDownSince?: number;
+  /** Simulated selfie quality checks. */
+  selfie: 'random' | 'failFirst' | 'pass' | 'fail';
+  /** Without a camera, capture an illustrated sample photo instead of showing the failure path. */
+  samplePhoto: boolean;
+};
 
 export type Session = { role: Role; userId: string } | null;

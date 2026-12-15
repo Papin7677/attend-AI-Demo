@@ -1,11 +1,13 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Linking, Platform, Pressable, View } from 'react-native';
 import Svg, { Ellipse, Rect } from 'react-native-svg';
 
+import { useDemo } from '@/server/db';
 import type { Look } from '@/server/types';
 import { usePalette } from '@/theme';
 
+import { Icon } from './icons';
 import { Person, SampleClassroom } from './people';
 import { Btn, Txt } from './ui';
 
@@ -18,16 +20,37 @@ type Props = {
   goodFrame?: boolean;
   hint?: string;
   disabled?: boolean;
+  /** Other ways to finish, shown when the camera can't be used (or hasn't been allowed yet). */
+  fallback?: ReactNode;
+  /** Called when the shutter becomes usable or not (camera allowed, or the demo's sample photo). */
+  onUsableChange?: (usable: boolean) => void;
   onCapture: (uri: string | undefined) => void;
 };
 
+/** Where the camera stands: allowed, not asked yet, blocked (can ask again), off in settings, or failed to start. */
+type CamState = 'granted' | 'ask' | 'blocked' | 'off' | 'failed';
+
+const WHY = {
+  class: 'AttendAI needs the camera for one class photo. The photo is deleted right after matching.',
+  selfie: 'We need your camera for one selfie. Nothing else is recorded.',
+};
+
+/** How to turn the camera back on, for the platform the app runs on. */
+function settingsGuide(): string {
+  if (Platform.OS === 'android') return 'Open Settings → Apps → AttendAI → Permissions → Camera → Allow.';
+  if (Platform.OS === 'ios') return 'Open Settings → AttendAI → turn on Camera.';
+  return 'Click the camera or lock icon in the address bar, set Camera to Allow, then reload the page. In Safari: Settings for this website → Camera → Allow.';
+}
+
 /**
  * Real camera capture (expo-camera) with a framing guide: corners for a class photo, an oval for a selfie.
- * Video mode records up to 10 seconds. Without a camera (web, emulator without one, permission denied),
- * it shows an illustrated scene and captures a sample instead, so every flow still works.
+ * Video mode records up to 10 seconds. The camera is asked for only when the user taps the shutter or
+ * "Allow camera", after one sentence on why. When the camera can't be used, it shows what happened and the
+ * `fallback` actions; with the demo's sample photo switch on, it captures an illustrated sample instead.
  */
-export function Capture({ kind, mode = 'photo', looks, dim, goodFrame, hint, disabled, onCapture }: Props) {
+export function Capture({ kind, mode = 'photo', looks, dim, goodFrame, hint, disabled, fallback, onUsableChange, onCapture }: Props) {
   const p = usePalette();
+  const demo = useDemo();
   const [perm, requestPerm] = useCameraPermissions();
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
@@ -36,22 +59,35 @@ export function Capture({ kind, mode = 'photo', looks, dim, goodFrame, hint, dis
   const cam = useRef<CameraView>(null);
 
   useEffect(() => {
-    if (perm && !perm.granted && perm.canAskAgain) void requestPerm();
-  }, [perm, requestPerm]);
-
-  useEffect(() => {
     if (!recording) return;
     const id = setInterval(() => setSecs((s) => s + 1), 1000);
     return () => clearInterval(id);
   }, [recording]);
 
-  const useCamera = perm?.granted && !failed;
+  const state: CamState = failed ? 'failed' : perm?.granted ? 'granted' : !perm || perm.status === 'undetermined' ? 'ask' : perm.canAskAgain ? 'blocked' : 'off';
+  const useCamera = state === 'granted';
+  const sample = demo.samplePhoto;
+  const usable = useCamera || sample;
+  useEffect(() => onUsableChange?.(usable), [usable, onUsableChange]);
+
+  async function ask(): Promise<boolean> {
+    try {
+      const r = await requestPerm();
+      return r.granted;
+    } catch {
+      setFailed(true);
+      return false;
+    }
+  }
 
   async function shoot() {
-    if (!useCamera || !cam.current || !ready) {
-      onCapture(undefined);
+    if (!useCamera) {
+      // Ask first; once allowed, the preview appears and the next tap takes the photo.
+      if ((state === 'ask' || state === 'blocked') && (await ask())) return;
+      if (sample) onCapture(undefined);
       return;
     }
+    if (!cam.current || !ready) return;
     try {
       if (mode === 'video') {
         setSecs(0);
@@ -65,11 +101,21 @@ export function Capture({ kind, mode = 'photo', looks, dim, goodFrame, hint, dis
       }
     } catch {
       setRecording(false);
-      onCapture(undefined);
+      setFailed(true);
     }
   }
 
   const aspect = kind === 'selfie' ? 3 / 4 : 4 / 3;
+  const showPanel = !useCamera && !sample;
+  const canAsk = state === 'ask' || state === 'blocked';
+  const panel = {
+    ask: { title: kind === 'class' ? 'Allow the camera for the class photo' : 'Allow the camera for your selfie', body: WHY[kind] },
+    blocked: { title: 'Camera blocked', body: kind === 'class' ? "AttendAI can't use the camera. You can still take attendance." : "You said no to the camera. You can allow it, or enrol another way." },
+    off: { title: 'Camera access is off', body: settingsGuide() },
+    failed: { title: "The camera didn't start", body: kind === 'class' ? 'This device has no working camera, or another app is using it.' : 'This device has no working camera, or another app is using it. Try another device.' },
+    granted: { title: '', body: '' },
+  }[state];
+
   return (
     <View style={{ gap: 12 }}>
       <View style={{ width: '100%', maxWidth: kind === 'selfie' ? 420 : 720, alignSelf: 'center', aspectRatio: aspect, borderRadius: 16, overflow: 'hidden', backgroundColor: '#1d2a30' }}>
@@ -83,6 +129,16 @@ export function Capture({ kind, mode = 'photo', looks, dim, goodFrame, hint, dis
             onCameraReady={() => setReady(true)}
             onMountError={() => setFailed(true)}
           />
+        ) : showPanel ? (
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 10 }}>
+            <Icon name={state === 'ask' ? 'shield' : 'alert'} color="#E2C682" size={30} />
+            <Txt bold center color="#fff">
+              {panel.title}
+            </Txt>
+            <Txt v="small" center color="#D5DEE2">
+              {panel.body}
+            </Txt>
+          </View>
         ) : kind === 'class' ? (
           <SampleClassroom looks={looks} />
         ) : (
@@ -91,8 +147,8 @@ export function Capture({ kind, mode = 'photo', looks, dim, goodFrame, hint, dis
             {looks[0] ? <Person look={looks[0]} x={15} y={17} r={8.5} /> : null}
           </Svg>
         )}
-        {dim ? <View style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.55)' }} pointerEvents="none" /> : null}
-        {kind === 'class' ? <Corners /> : <Oval good={!!goodFrame} />}
+        {dim && !showPanel ? <View style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.55)' }} pointerEvents="none" /> : null}
+        {showPanel ? null : kind === 'class' ? <Corners /> : <Oval good={!!goodFrame} />}
         {recording ? (
           <View style={{ position: 'absolute', top: 10, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#C0392B', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
             <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#fff' }} />
@@ -101,7 +157,7 @@ export function Capture({ kind, mode = 'photo', looks, dim, goodFrame, hint, dis
             </Txt>
           </View>
         ) : null}
-        {hint ? (
+        {hint && !showPanel ? (
           <View style={{ position: 'absolute', left: 10, right: 10, bottom: 10, backgroundColor: 'rgba(10,20,25,0.75)', borderRadius: 10, padding: 8 }} pointerEvents="none">
             <Txt v="small" color="#fff" center>
               {hint}
@@ -109,21 +165,25 @@ export function Capture({ kind, mode = 'photo', looks, dim, goodFrame, hint, dis
           </View>
         ) : null}
       </View>
-      {!useCamera ? (
+      {!useCamera && sample ? (
         <Txt v="tiny" muted center>
-          {perm && !perm.granted && !perm.canAskAgain ? 'Camera access is off in system settings. ' : 'No camera available here. '}
-          Capturing uses a sample {kind === 'class' ? 'class photo' : 'selfie'} instead.
+          {state === 'off' ? 'Camera access is off in settings. ' : state === 'failed' ? 'No camera available here. ' : state === 'blocked' ? 'Camera blocked. ' : ''}
+          {canAsk ? 'Tapping the shutter asks for the camera; if it stays off, the demo ' : 'The demo '}uses a sample {kind === 'class' ? 'class photo' : 'selfie'} instead.
         </Txt>
       ) : null}
-      {perm && !perm.granted && perm.canAskAgain ? <Btn small label="Allow camera" onPress={() => void requestPerm()} /> : null}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={recording ? 'Stop recording' : mode === 'video' ? 'Record 10-second video' : 'Take photo'}
-        disabled={disabled || (useCamera && !ready)}
-        onPress={() => (recording ? cam.current?.stopRecording() : void shoot())}
-        style={{ alignSelf: 'center', width: 72, height: 72, borderRadius: 36, borderWidth: 4, borderColor: p.accent, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 }}>
-        <View style={{ width: recording ? 28 : 54, height: recording ? 28 : 54, borderRadius: recording ? 6 : 27, backgroundColor: mode === 'video' ? '#C0392B' : p.accent }} />
-      </Pressable>
+      {canAsk ? <Btn small label={state === 'ask' ? 'Allow camera' : 'Try again'} onPress={() => void ask()} /> : null}
+      {state === 'off' && Platform.OS !== 'web' ? <Btn small label="Open settings" onPress={() => void Linking.openSettings()} /> : null}
+      {useCamera || sample ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={recording ? 'Stop recording' : mode === 'video' ? 'Record 10-second video' : 'Take photo'}
+          disabled={disabled || (useCamera && !ready)}
+          onPress={() => (recording ? cam.current?.stopRecording() : void shoot())}
+          style={{ alignSelf: 'center', width: 72, height: 72, borderRadius: 36, borderWidth: 4, borderColor: p.accent, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 }}>
+          <View style={{ width: recording ? 28 : 54, height: recording ? 28 : 54, borderRadius: recording ? 6 : 27, backgroundColor: mode === 'video' ? '#C0392B' : p.accent }} />
+        </Pressable>
+      ) : null}
+      {!useCamera && !sample && fallback ? <View style={{ gap: 8 }}>{fallback}</View> : null}
     </View>
   );
 }

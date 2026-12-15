@@ -12,6 +12,8 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { createSeed, DB_VERSION } from './seed';
 import type { Db, Demo, Session } from './types';
 
+export const DEMO_DEFAULTS: Demo = { online: true, clockOffset: 0, server: 'normal', selfie: 'random', samplePhoto: true };
+
 type State = {
   db: Db;
   demo: Demo;
@@ -23,7 +25,7 @@ export const useServer = create<State>()(
   persist(
     (): State => ({
       db: createSeed(Date.now()),
-      demo: { online: true, clockOffset: 0 },
+      demo: DEMO_DEFAULTS,
       session: null,
       hydrated: false,
     }),
@@ -32,7 +34,12 @@ export const useServer = create<State>()(
       version: DB_VERSION,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => ({ db: s.db, demo: s.demo, session: s.session }),
-      migrate: () => ({ db: createSeed(Date.now()), demo: { online: true, clockOffset: 0 }, session: null }) as unknown as State,
+      // Demo settings added later get their defaults when older saved settings are loaded.
+      merge: (saved, current) => {
+        const sv = (saved ?? {}) as Partial<State>;
+        return { ...current, ...sv, demo: { ...DEMO_DEFAULTS, ...(sv.demo ?? {}) } };
+      },
+      migrate: () => ({ db: createSeed(Date.now()), demo: DEMO_DEFAULTS, session: null }) as unknown as State,
       onRehydrateStorage: () => () => useServer.setState({ hydrated: true }),
     },
   ),
@@ -53,7 +60,7 @@ export function setDemo(patch: Partial<Demo>) {
 }
 
 export function resetAll() {
-  useServer.setState({ db: createSeed(Date.now()), demo: { online: true, clockOffset: 0 }, session: null });
+  useServer.setState({ db: createSeed(Date.now()), demo: DEMO_DEFAULTS, session: null });
 }
 
 /** The whole database. Derive lists in the component, not in a selector, so references stay stable. */

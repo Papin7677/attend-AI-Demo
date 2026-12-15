@@ -1,9 +1,10 @@
 import { useState } from 'react';
 
-import { Bar, Btn, Card, Figures, Figure, List, ListRow, Screen, Section, Txt, pct } from '@/components/ui';
-import { dateTime } from '@/lib/time';
-import { sendInvitations } from '@/server/api';
-import { useData } from '@/server/db';
+import { Bar, Btn, Card, Figures, Figure, List, ListRow, Pill, Row, Screen, Section, Txt, pct } from '@/components/ui';
+import { DAY, at, dateTime } from '@/lib/time';
+import { inviteToEnrolmentDay, SELFIE_TRIES, sendInvitations, setEnrolmentDay } from '@/server/api';
+import { now, useData } from '@/server/db';
+import { canMatch } from '@/server/matching';
 import { consentStats } from '@/server/selectors';
 import { usePalette } from '@/theme';
 
@@ -16,6 +17,14 @@ export default function Enrolment() {
   const all = consentStats(d);
   const invites = d.outbox.filter((m) => m.action?.href.startsWith('/consent')).length;
   const lastInvite = d.audit.find((a) => a.action.startsWith('Sent') && a.category === 'consent');
+  // Students who failed the selfie check 3 times and are still not enrolled.
+  const needsHelp = d.students.filter((s) => s.status === 'active' && !canMatch(d, s.id) && (d.enrolAttempts[s.id]?.failed ?? 0) >= SELFIE_TRIES);
+  /** The next school day (Mon–Fri) at least `days` ahead, at 08:00. */
+  const nextSchoolDay = (days: number) => {
+    let t = now() + days * DAY;
+    while ([0, 6].includes(new Date(t).getDay())) t += DAY;
+    return at(t, '08:00');
+  };
   return (
     <Screen title="Enrolment" subtitle="Consent and face enrolment">
       <Figures>
@@ -52,9 +61,46 @@ export default function Enrolment() {
           })}
         </List>
       </Section>
+      <Section title={`Needs help (${needsHelp.length})`}>
+        <List>
+          {needsHelp.length ? (
+            needsHelp.map((s) => {
+              const a = d.enrolAttempts[s.id];
+              return (
+                <ListRow
+                  key={s.id}
+                  title={`${s.first} ${s.last} · ${d.classes.find((c) => c.id === s.classId)!.name}`}
+                  subtitle={`${a.failed} failed selfie tries · ${a.choice === 'school' ? 'coming to the enrolment day' : a.choice === 'device' ? 'trying another device' : a.choice === 'skip' ? 'skipped for now' : 'no choice yet'}`}
+                  right={
+                    a.invitedAt ? (
+                      <Pill label="Invited" tone="ok" />
+                    ) : (
+                      <Btn
+                        small
+                        label="Invite"
+                        onPress={async () => {
+                          await inviteToEnrolmentDay(s.id);
+                          setMsg(`Invited ${s.first} to the enrolment day.`);
+                        }}
+                      />
+                    )
+                  }
+                />
+              );
+            })
+          ) : (
+            <ListRow title="Nobody is stuck" subtitle={`Students who fail the selfie check ${SELFIE_TRIES} times appear here. They are marked by hand until they enrol.`} />
+          )}
+        </List>
+      </Section>
       <Section title="Enrolment day">
         <Card>
-          <Txt v="small">Premium includes an enrolment day at the school: AttendAI staff help students do the 60-second selfie in class, and teachers get a 20-minute training.</Txt>
+          <Txt v="small">{d.school.enrolmentDay ? `Next enrolment day: ${dateTime(d.school.enrolmentDay)}. Students who can't enrol on their own see this date.` : 'No enrolment day set. Students who can\'t enrol on their own are told to ask their class teacher.'}</Txt>
+          <Row gap={6} style={{ flexWrap: 'wrap' }}>
+            <Btn small label="Set: next school day" onPress={() => setEnrolmentDay(nextSchoolDay(1))} />
+            <Btn small label="Set: in a week" onPress={() => setEnrolmentDay(nextSchoolDay(7))} />
+          </Row>
+          <Txt v="tiny" muted>Premium includes an enrolment day at the school: AttendAI staff help students do the 60-second selfie in class, and teachers get a 20-minute training.</Txt>
         </Card>
       </Section>
     </Screen>

@@ -23,7 +23,7 @@ export default function DpoOverview() {
           key={i.id}
           tone="bad"
           title={i.title}
-          body={`${duration(Math.max(0, i.openedAt + 72 * 3600_000 - t))} left to notify ÚOOÚ (GDPR Art. 33).`}
+          body={i.openedAt + 72 * 3600_000 > t ? `${duration(i.openedAt + 72 * 3600_000 - t)} left to notify ÚOOÚ (GDPR Art. 33).` : `The 72 hours have passed. Notify ÚOOÚ now and give the reason for the delay.`}
           action={<Btn small label="Open incident" onPress={() => router.push(`/dpo/incident/${i.id}`)} style={{ alignSelf: 'flex-start' }} />}
         />
       ))}
