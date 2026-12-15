@@ -1,15 +1,13 @@
 import { router } from 'expo-router';
-import { Switch, View } from 'react-native';
+import { View } from 'react-native';
 
-import { Banner, Btn, Card, Grid, Kpi, List, ListRow, Pill, Row, Screen, Section, Txt, pct } from '@/components/ui';
+import { Banner, Btn, Card, Figures, Figure, List, ListRow, Pill, Row, Screen, Section, Txt, pct, Toggle } from '@/components/ui';
 import { DAY, dateTime, duration } from '@/lib/time';
 import { setProcessingPaused } from '@/server/api';
 import { useData, useNow } from '@/server/db';
 import { consentStats, liveAccuracy } from '@/server/selectors';
-import { usePalette } from '@/theme';
 
 export default function DpoOverview() {
-  const p = usePalette();
   const d = useData();
   const t = useNow(1000);
   const c = consentStats(d);
@@ -35,17 +33,17 @@ export default function DpoOverview() {
             <Txt bold>{d.dpia.processingPaused ? 'Face matching is paused' : 'Face matching is active'}</Txt>
             <Txt v="small">{d.dpia.processingPaused ? 'Teachers mark by hand. No faces are processed.' : 'You can pause it for the whole school at any time.'}</Txt>
           </View>
-          <Switch value={!d.dpia.processingPaused} onValueChange={(v) => setProcessingPaused(!v)} trackColor={{ true: p.ok, false: p.line }} />
+          <Toggle value={!d.dpia.processingPaused} onValueChange={(v) => setProcessingPaused(!v)} />
         </Row>
       </Card>
-      <Grid>
-        <Kpi value={pct(c.enrolled / Math.max(1, c.total))} label={`enrolled (${c.enrolled} of ${c.total})`} />
-        <Kpi value={c.optedOut + c.withdrawn} label="opted out or withdrew" />
-        <Kpi value={0} label="class photos stored now" tone="ok" />
-        <Kpi value={Object.keys(d.templates).length} label={`templates stored · ${scheduled} scheduled for deletion`} />
-        <Kpi value={deletions30} label="templates deleted, 30 days" />
-        <Kpi value={pct(acc.rate, 1)} label="correct matches before review" tone={acc.rate >= 0.98 ? 'ok' : 'warn'} />
-      </Grid>
+      <Figures>
+        <Figure value={pct(c.enrolled / Math.max(1, c.total))} label={`Enrolled (${c.enrolled} of ${c.total})`} />
+        <Figure value={c.optedOut + c.withdrawn} label="Opted out or withdrew" />
+        <Figure value={0} label="Class photos stored now" tone="ok" />
+        <Figure value={Object.keys(d.templates).length} label={`Templates stored · ${scheduled} scheduled for deletion`} />
+        <Figure value={deletions30} label="Templates deleted in the last 30 days" />
+        <Figure value={pct(acc.rate, 1)} label="Correct matches before review" tone={acc.rate >= 0.98 ? 'ok' : 'bad'} />
+      </Figures>
       <Section title="Needs attention">
         <List>
           <ListRow title={`DPIA ${d.dpia.year}`} subtitle={d.dpia.status === 'approved' ? `Approved ${dateTime(d.dpia.decidedAt!)}` : d.dpia.status === 'changes' ? 'Changes requested from the vendor' : `${Object.values(d.dpia.checks).filter((x) => !x).length} checks open`} right={<Pill label={d.dpia.status === 'approved' ? 'Approved' : d.dpia.status === 'changes' ? 'On hold' : 'In review'} tone={d.dpia.status === 'approved' ? 'ok' : 'warn'} />} onPress={() => router.push('/dpo/compliance')} />

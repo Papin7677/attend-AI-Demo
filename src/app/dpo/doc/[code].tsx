@@ -32,7 +32,7 @@ export default function TrustDoc() {
         />
       }>
       <Card>
-        <Txt v="small" style={{ fontFamily: 'monospace' }}>
+        <Txt v="small">
           {text}
         </Txt>
       </Card>

@@ -5,7 +5,7 @@ import { exportFile } from '@/lib/export';
 import { dateTime } from '@/lib/time';
 import { setIncidentStatus } from '@/server/api';
 import { useData, useNow } from '@/server/db';
-import { mono, usePalette } from '@/theme';
+import { tabular, usePalette } from '@/theme';
 
 /** Incident with the GDPR Art. 33 72-hour clock and a pre-filled breach report. */
 export default function Incident() {
@@ -47,7 +47,7 @@ Contact: ${d.staff.find((s) => s.role === 'dpo')?.name}, ${d.staff.find((s) => s
         {i.status === 'open' ? (
           <>
             <Txt v="small">Time left to notify the authority</Txt>
-            <Txt style={{ ...mono, fontSize: 34 }} color={p.bad}>
+            <Txt style={{ ...tabular, fontSize: 34, fontWeight: '600' }} color={p.bad}>
               {hh}:{mm}:{ss}
             </Txt>
           </>
@@ -55,7 +55,7 @@ Contact: ${d.staff.find((s) => s.role === 'dpo')?.name}, ${d.staff.find((s) => s
       </Card>
       <Section title="Pre-filled report">
         <Card>
-          <Txt v="small" style={{ fontFamily: 'monospace' }}>
+          <Txt v="small">
             {report}
           </Txt>
         </Card>

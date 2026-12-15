@@ -1,13 +1,13 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Switch, View } from 'react-native';
+import { View } from 'react-native';
 
-import { Banner, Btn, List, ListRow, Pill, Row, Screen, Section, Txt } from '@/components/ui';
+import { Banner, Btn, List, ListRow, Pill, Row, Screen, Section, Txt, Toggle } from '@/components/ui';
 import { DPIA_CHECKS, dpiaEvidence, TRUST_PACK } from '@/lib/docs';
 import { dateTime } from '@/lib/time';
 import { decideDpia, toggleCheck } from '@/server/api';
 import { useData } from '@/server/db';
-import { mono, usePalette } from '@/theme';
+import { tabular, usePalette } from '@/theme';
 
 /** Trust pack, DPIA checklist mapped to GDPR and the AI Act, and the decision. */
 export default function Compliance() {
@@ -57,11 +57,11 @@ export default function Compliance() {
                 <Txt v="tiny" muted>
                   {ev[c.id]}
                 </Txt>
-                <Txt v="tiny" color={p.accent} style={mono}>
+                <Txt v="tiny" color={p.accent} style={tabular}>
                   {c.ref}
                 </Txt>
               </View>
-              <Switch accessibilityLabel={c.title} value={!!d.dpia.checks[c.id]} disabled={locked} onValueChange={() => toggleCheck(c.id)} trackColor={{ true: p.ok, false: p.line }} />
+              <Toggle accessibilityLabel={c.title} value={!!d.dpia.checks[c.id]} disabled={locked} onValueChange={() => toggleCheck(c.id)} />
             </Row>
           ))}
         </List>

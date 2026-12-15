@@ -1,6 +1,9 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
+
+import { Icon } from '@/components/icons';
+import { Mount } from '@/components/people';
 
 import { Banner, Btn, List, ListRow, Pill, Row, Screen, Section, Txt } from '@/components/ui';
 import { dayLabel, hm } from '@/lib/time';
@@ -12,7 +15,6 @@ import { absenceAlerts, currentLesson, lessonsForDay, type TodayLesson } from '@
 import { usePalette } from '@/theme';
 
 export default function Today() {
-  const p = usePalette();
   const d = useData();
   const demo = useDemo();
   const me = useUserId();
@@ -25,14 +27,22 @@ export default function Today() {
   const myClasses = [...new Set(d.lessons.filter((l) => l.teacherId === me).map((l) => l.classId))];
   const alerts = absenceAlerts(d, myClasses).slice(0, 3);
   const hour = new Date(t).getHours();
+  const mine = d.sessions.filter((s) => s.teacherId === me && s.status === 'confirmed' && s.startedAt >= t - 30 * 86_400_000).sort((a, b) => b.startedAt - a.startedAt);
+  const byFace = mine.filter((s) => s.mode !== 'manual' && s.durationMs);
+  const savedMin = Math.max(0, Math.round((mine.length * 90 - byFace.reduce((a, s) => a + s.durationMs! / 1000, 0)) / 60));
+  // Median rather than the latest lesson: one slow capture should not stand for the month.
+  const secs = byFace.map((s) => s.durationMs! / 1000).sort((a, b) => a - b);
+  const median = secs.length ? (secs.length % 2 ? secs[(secs.length - 1) / 2] : (secs[secs.length / 2 - 1] + secs[secs.length / 2]) / 2) : 0;
 
   return (
     <Screen>
-      <View>
-        <Txt v="small" muted>
+      <View style={{ gap: 2 }}>
+        <Txt v="h1">
           {hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}, {teacher.name.split(' ')[0]}
         </Txt>
-        <Txt v="h1">Today · {dayLabel(t)}</Txt>
+        <Txt v="small" muted>
+          Today · {dayLabel(t)}
+        </Txt>
       </View>
 
       {d.dpia.processingPaused ? <Banner tone="bad" title="Face matching is paused by the school DPO" body="Take attendance by hand. Everything else works as usual." /> : null}
@@ -49,6 +59,11 @@ export default function Today() {
       {weekendFallback ? <Banner tone="acc" title="No lessons today" body="Showing Monday's timetable so you can still try everything." /> : null}
 
       {cur ? <LessonCard item={cur} now={t} /> : <Banner tone="off" title="No lessons in your timetable" />}
+      {byFace.length ? (
+        <Txt v="small" muted style={{ fontVariant: ['tabular-nums'] }}>
+          Photo to confirmed list: {median.toFixed(1)}{'\u00a0'}s median over {byFace.length} lessons · about <Txt v="small" bold>{savedMin}{'\u00a0'}min</Txt> of teaching time saved in 30 days (demo data)
+        </Txt>
+      ) : null}
 
       <Section title="Your lessons">
         <List>
@@ -85,39 +100,59 @@ export default function Today() {
           </List>
         </Section>
       ) : null}
-      <View style={{ height: 4, backgroundColor: p.bg }} />
     </Screen>
   );
 }
 
 function LessonCard({ item, now }: { item: TodayLesson; now: number }) {
   const p = usePalette();
+  const { width } = useWindowDimensions();
   const d = useData();
   const cls = d.classes.find((c) => c.id === item.lesson.classId)!;
   const roster = rosterOf(d, cls.id);
   const face = roster.filter((s) => canMatch(d, s.id)).length;
   const running = now >= item.startsAt - 10 * 60000 && now <= item.endsAt;
-  const label = running ? 'NOW' : item.startsAt > now ? 'NEXT' : 'ENDED';
+  const label = running ? 'Now' : item.startsAt > now ? 'Next' : 'Ended';
   const s = item.session;
   const action = !s ? 'Take attendance' : s.status === 'confirmed' ? 'View record' : s.status === 'queued' ? 'Open queued capture' : 'Continue review';
+  // The class as a tablo: the first faces of the roster in oval mounts; students marked by hand are shown dimmed.
+  const wide = width >= 760;
+  const shown = wide ? 10 : 5;
+  const mount = wide ? 58 : 44;
   return (
-    <View style={{ backgroundColor: p.accent, borderRadius: 16, padding: 16, gap: 10 }}>
-      <Row>
-        <Txt v="tiny" color={p.accentInk} bold>
-          {label} · {item.lesson.start}–{item.lesson.end}
+    <View style={{ backgroundColor: p.shell, borderRadius: 16, padding: 20, gap: 14 }}>
+      <View style={{ gap: 4 }}>
+        <Row style={{ alignItems: 'flex-start' }}>
+          <Txt style={{ flex: 1, fontSize: 32, fontWeight: '800', letterSpacing: -0.6 }} color={p.shellInk}>
+            {cls.name} {item.lesson.subject}
+          </Txt>
+          <Row gap={4} style={{ paddingTop: 8 }}>
+            <Icon name="clock" color={p.gilt} size={15} weight={2.2} />
+            <Txt v="small" color={p.gilt} bold>
+              {label}
+            </Txt>
+          </Row>
+        </Row>
+        <Txt v="small" color={p.shellMuted} style={{ fontVariant: ['tabular-nums'] }}>
+          {[`${item.lesson.start}–${item.lesson.end}`, `Room ${item.lesson.room}`, `${roster.length} students`, `${face} by face`, `${roster.length - face} by hand`].map((x) => x.replace(/ /g, '\u00a0')).join(' · ')}
         </Txt>
-        <View style={{ flex: 1 }} />
-        <Txt v="small" color={p.accentInk}>
-          Room {item.lesson.room}
-        </Txt>
+      </View>
+      <Row gap={wide ? 12 : 8} style={{ alignItems: 'flex-start' }}>
+        {roster.slice(0, shown).map((st) => (
+          <View key={st.id} style={{ alignItems: 'center', gap: 4, width: mount + 6 }}>
+            <Mount look={st.look} width={mount} dim={!canMatch(d, st.id)} />
+            <Txt v="tiny" color={p.shellInk} numberOfLines={1}>
+              {st.first}
+            </Txt>
+          </View>
+        ))}
+        {roster.length > shown ? (
+          <Txt v="small" color={p.shellMuted} bold style={{ alignSelf: 'center', marginLeft: 2, marginBottom: 18 }}>
+            +{roster.length - shown}
+          </Txt>
+        ) : null}
       </Row>
-      <Txt v="h1" color={p.accentInk}>
-        {cls.name} {item.lesson.subject}
-      </Txt>
-      <Txt v="small" color={p.accentInk} style={{ opacity: 0.85 }}>
-        {roster.length} students · {face} by face · {roster.length - face} by hand
-      </Txt>
-      <Btn kind="inverse" label={action} onPress={() => openLesson(item)} />
+      <Btn kind="gilt" label={action} onPress={() => openLesson(item)} style={{ alignSelf: width >= 760 ? 'flex-start' : 'stretch', paddingHorizontal: 22 }} />
     </View>
   );
 }

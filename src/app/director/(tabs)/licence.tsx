@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { Icon } from '@/components/icons';
 import { Banner, Btn, Card, List, ListRow, Pill, Row, Screen, Section, Segmented, Txt } from '@/components/ui';
 import { czk, licenceCost, MINIMUM, PRICE, ROLLCALL_COST_PER_STUDENT, SMALL_CONTRACT_LIMIT } from '@/lib/pricing';
 import { dateTime } from '@/lib/time';
 import { setRenewalPlan, signRenewal } from '@/server/api';
 import { useData } from '@/server/db';
 import type { Plan } from '@/server/types';
-import { usePalette } from '@/theme';
+import { tabular, usePalette } from '@/theme';
 
 /** Licence, renewal (needs the DPO's DPIA approval), price and invoices. */
 export default function Licence() {
@@ -23,8 +24,8 @@ export default function Licence() {
 
   return (
     <Screen title="Licence" subtitle={d.school.name}>
-      <Card>
-        <Txt v="eyebrow">Current</Txt>
+      <Section title="Current licence">
+        <Card>
         <Txt v="h3">
           {d.licence.plan === 'premium' ? 'Premium' : 'Standard'} · {d.licence.current.year}
           {d.licence.current.pilot ? ' · free pilot' : ''}
@@ -32,7 +33,8 @@ export default function Licence() {
         <Txt v="small" muted>
           Signed {dateTime(d.licence.current.signedAt)} with the DPA. The school is the controller, AttendAI the processor.
         </Txt>
-      </Card>
+        </Card>
+      </Section>
 
       {r ? (
         <Section title={`Renewal for ${r.year}`}>
@@ -50,14 +52,18 @@ export default function Licence() {
                 ? `Live API sync with ${d.school.sis}, Škola OnLine, Edookit, IS/STAG and Moodle · absence analytics and parent notifications · enrolment day at the school.`
                 : 'Photo or video attendance, teacher review, manual fallback, consent management, DPIA template, CSV export, online training.'}
             </Txt>
-            <Txt v="eyebrow">Per school year, without VAT</Txt>
-            <Txt style={{ fontSize: 30, fontWeight: '600' }}>{czk(cost)}</Txt>
+            <Txt style={{ ...tabular, fontSize: 30, fontWeight: '600' }}>{czk(cost)}</Txt>
             <Txt v="small" muted>
-              {students * PRICE[plan] < MINIMUM ? `Minimum of ${czk(MINIMUM)} applies` : `${PRICE[plan]} CZK × ${students} students on rosters`} · invoiced in September, bank transfer
+              Per school year, without VAT. {students * PRICE[plan] < MINIMUM ? `Minimum of ${czk(MINIMUM)} applies` : `${PRICE[plan]} CZK × ${students} students on rosters`} · invoiced in September, bank transfer
             </Txt>
-            <Compare label="Roll-call today (teacher time)" value={rollcall} max={Math.max(rollcall, cost)} color={p.badSoft} />
+            <Compare label="Roll-call today (teacher time)" value={rollcall} max={Math.max(rollcall, cost)} color={p.offSoft} />
             <Compare label="AttendAI licence" value={cost} max={Math.max(rollcall, cost)} color={p.accentSoft} />
-            <Pill label={`${cost < SMALL_CONTRACT_LIMIT ? '✓ Below' : 'Above'} the 3 000 000 CZK small-contract limit: no tender`} tone={cost < SMALL_CONTRACT_LIMIT ? 'ok' : 'warn'} />
+            <Row gap={6} style={{ alignItems: 'flex-start' }}>
+              <Icon name={cost < SMALL_CONTRACT_LIMIT ? 'check' : 'alert'} color={cost < SMALL_CONTRACT_LIMIT ? p.ok : p.warn} size={16} weight={2.4} />
+              <Txt v="small" color={cost < SMALL_CONTRACT_LIMIT ? p.ok : p.warn} bold style={{ flex: 1 }}>
+                {cost < SMALL_CONTRACT_LIMIT ? 'Below the 3 000 000 CZK small-contract limit: no tender needed' : 'Above the 3 000 000 CZK small-contract limit: a public tender is needed'}
+              </Txt>
+            </Row>
           </Card>
           {r.signedAt ? (
             <Banner tone="ok" title={`Signed ${dateTime(r.signedAt)}`} body={`The ${r.plan} plan is active. The invoice is below.`} />
@@ -108,7 +114,7 @@ function Compare({ label, value, max, color }: { label: string; value: number; m
       </Txt>
       <View style={{ height: 24, backgroundColor: p.surface2, borderRadius: 6, justifyContent: 'center' }}>
         <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${(value / max) * 100}%`, backgroundColor: color, borderRadius: 6 }} />
-        <Txt v="small" style={{ marginLeft: 8, fontFamily: 'monospace' }}>
+        <Txt v="small" bold style={{ ...tabular, marginLeft: 8 }}>
           {czk(value)}
         </Txt>
       </View>

@@ -1,16 +1,13 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Switch } from 'react-native';
 
-import { Btn, Card, Row, Screen, Section, Txt } from '@/components/ui';
+import { Btn, Card, Row, Screen, Section, Txt, Toggle } from '@/components/ui';
 import { processQueue, runRetention, signOut, startIncident } from '@/server/api';
 import { resetAll, setDemo, useData, useDemo, useNow, useServer } from '@/server/db';
 import { DAY, HOUR, dateTime } from '@/lib/time';
-import { usePalette } from '@/theme';
 
 /** Controls for the simulated backend: network, clock, background jobs and data reset. */
 export default function Demo() {
-  const p = usePalette();
   const demo = useDemo();
   const t = useNow(5000);
   const queued = useData().queue.length;
@@ -35,7 +32,7 @@ export default function Demo() {
             <Txt style={{ flex: 1 }} bold>
               Online
             </Txt>
-            <Switch
+            <Toggle
               value={demo.online}
               onValueChange={async (v) => {
                 setDemo({ online: v });
@@ -45,7 +42,6 @@ export default function Demo() {
                   setMsg('Queued captures matched. Open them from the teacher Today screen.');
                 }
               }}
-              trackColor={{ true: p.accent, false: p.line }}
             />
           </Row>
           <Txt v="tiny" muted>

@@ -1,0 +1,524 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-01T23:09:13+00:00",
+  "title": "Design System: AttendAI",
+  "extensions": {
+    "colorMeta": {
+      "board-aubergine": {
+        "role": "primary",
+        "displayName": "Board Aubergine",
+        "canonical": "#3B1F2B",
+        "dark": "#2A1520",
+        "tonalRamp": [
+          "#2D1F25",
+          "#4E323E",
+          "#744458",
+          "#A05575",
+          "#B57D95",
+          "#C8A7B5",
+          "#DECFD5",
+          "#F4F0F2"
+        ]
+      },
+      "board-raised": {
+        "role": "primary",
+        "displayName": "Board Raised",
+        "canonical": "#4C2B3A",
+        "dark": "#3A2230",
+        "tonalRamp": [
+          "#2C2026",
+          "#4C333F",
+          "#71475A",
+          "#9C5977",
+          "#B28097",
+          "#C6A9B6",
+          "#DDD0D6",
+          "#F4F1F2"
+        ]
+      },
+      "board-ink": {
+        "role": "primary",
+        "displayName": "Board Ink",
+        "canonical": "#F6EFF2",
+        "dark": "#F6EFF2",
+        "tonalRamp": [
+          "#2C2025",
+          "#4C333E",
+          "#714659",
+          "#9C5976",
+          "#B28095",
+          "#C6A9B5",
+          "#DDCFD5",
+          "#F4F1F2"
+        ]
+      },
+      "board-muted": {
+        "role": "primary",
+        "displayName": "Board Muted",
+        "canonical": "#BFA8B2",
+        "dark": "#B29AA5",
+        "tonalRamp": [
+          "#2A2326",
+          "#47393F",
+          "#67505A",
+          "#8D6878",
+          "#A78B97",
+          "#C0B0B7",
+          "#DAD3D6",
+          "#F3F1F2"
+        ]
+      },
+      "gilt": {
+        "role": "secondary",
+        "displayName": "Gilt",
+        "canonical": "#C9A55A",
+        "dark": "#C9A55A",
+        "tonalRamp": [
+          "#312A1B",
+          "#564829",
+          "#836935",
+          "#B7903E",
+          "#C6A96C",
+          "#D2C19D",
+          "#E2DBCA",
+          "#F5F3EF"
+        ]
+      },
+      "gilt-ink": {
+        "role": "secondary",
+        "displayName": "Gilt Ink",
+        "canonical": "#2A1520",
+        "dark": "#2A1520",
+        "tonalRamp": [
+          "#2E1F27",
+          "#4F3140",
+          "#75425D",
+          "#A2537C",
+          "#B77B9A",
+          "#C9A6B8",
+          "#DECED7",
+          "#F4F0F2"
+        ]
+      },
+      "accent-soft": {
+        "role": "neutral",
+        "displayName": "Accent Soft",
+        "canonical": "#EFE7EA",
+        "dark": "#2C2228",
+        "tonalRamp": [
+          "#2B2225",
+          "#49373E",
+          "#6B4D58",
+          "#926374",
+          "#AB8795",
+          "#C2ADB5",
+          "#DBD1D5",
+          "#F3F1F2"
+        ]
+      },
+      "accent-mid": {
+        "role": "neutral",
+        "displayName": "Accent Mid",
+        "canonical": "#A88D99",
+        "dark": "#7D6470",
+        "tonalRamp": [
+          "#292326",
+          "#463A3F",
+          "#66525B",
+          "#8A6A79",
+          "#A58D98",
+          "#BFB1B7",
+          "#D9D3D6",
+          "#F3F1F2"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#F6F4F0",
+        "dark": "#141013",
+        "tonalRamp": [
+          "#2C2821",
+          "#4B4335",
+          "#6F6249",
+          "#98845D",
+          "#AFA083",
+          "#C5BCAA",
+          "#DCD8D0",
+          "#F4F3F1"
+        ]
+      },
+      "sheet": {
+        "role": "neutral",
+        "displayName": "Sheet",
+        "canonical": "#FFFFFF",
+        "dark": "#1D171B",
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#5C5C5C",
+          "#7A7A7A",
+          "#999999",
+          "#B8B8B8",
+          "#D6D6D6",
+          "#F2F2F2"
+        ]
+      },
+      "sheet-sunk": {
+        "role": "neutral",
+        "displayName": "Sunk Sheet",
+        "canonical": "#F0ECE7",
+        "dark": "#251E23",
+        "tonalRamp": [
+          "#2B2721",
+          "#4A4135",
+          "#6D5E4A",
+          "#967D5F",
+          "#AE9B84",
+          "#C4B9AB",
+          "#DCD7D1",
+          "#F4F2F1"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#1E1A1D",
+        "dark": "#F1ECEE",
+        "tonalRamp": [
+          "#282527",
+          "#433D41",
+          "#61565F",
+          "#83727F",
+          "#9F939C",
+          "#BBB4B9",
+          "#D8D4D7",
+          "#F3F2F2"
+        ]
+      },
+      "muted-ink": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "canonical": "#6A5F65",
+        "dark": "#A99DA3",
+        "tonalRamp": [
+          "#272526",
+          "#423D40",
+          "#60585C",
+          "#81747B",
+          "#9E9499",
+          "#BAB5B8",
+          "#D8D5D6",
+          "#F3F2F2"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#E3DDD8",
+        "dark": "#352B31",
+        "tonalRamp": [
+          "#2A2623",
+          "#473F38",
+          "#685B4F",
+          "#8E7967",
+          "#A8988A",
+          "#C0B7AF",
+          "#DAD6D2",
+          "#F3F2F1"
+        ]
+      },
+      "decision-soft": {
+        "role": "neutral",
+        "displayName": "Decision Soft",
+        "canonical": "#ECE7E3",
+        "dark": "#2A2327",
+        "tonalRamp": [
+          "#2A2622",
+          "#483F37",
+          "#6A5A4D",
+          "#917864",
+          "#AA9788",
+          "#C2B6AE",
+          "#DBD6D2",
+          "#F3F2F1"
+        ]
+      },
+      "inactive-soft": {
+        "role": "neutral",
+        "displayName": "Inactive Soft",
+        "canonical": "#EAE5E1",
+        "dark": "#2A2327",
+        "tonalRamp": [
+          "#2A2622",
+          "#483F38",
+          "#695A4E",
+          "#8F7865",
+          "#A99789",
+          "#C1B7AE",
+          "#DAD6D2",
+          "#F3F2F1"
+        ]
+      },
+      "urgent-red": {
+        "role": "tertiary",
+        "displayName": "Urgent Red",
+        "canonical": "#B23A3A",
+        "dark": "#E8857B",
+        "tonalRamp": [
+          "#321B1B",
+          "#562929",
+          "#833535",
+          "#B73E3E",
+          "#C76B6B",
+          "#D29D9D",
+          "#E2CACA",
+          "#F5EFEF"
+        ]
+      },
+      "urgent-soft": {
+        "role": "tertiary",
+        "displayName": "Urgent Soft",
+        "canonical": "#F7E4E2",
+        "dark": "#3A201E",
+        "tonalRamp": [
+          "#331C1A",
+          "#592B26",
+          "#873930",
+          "#BE4437",
+          "#CC7066",
+          "#D59F9A",
+          "#E4CBC8",
+          "#F6F0EF"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "board-display": {
+        "displayName": "Board Display",
+        "purpose": "Class and subject on the lesson plate; wordmark on the board."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Screen greeting or main heading."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Screen header titles."
+      },
+      "title-small": {
+        "displayName": "Title Small",
+        "purpose": "Status panels and empty states."
+      },
+      "section": {
+        "displayName": "Section",
+        "purpose": "Headings above ruled lists."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text."
+      },
+      "body-small": {
+        "displayName": "Body Small",
+        "purpose": "Row titles, metadata, field labels."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Subtitles, names under mounts, notes."
+      },
+      "status-label": {
+        "displayName": "Status Label",
+        "purpose": "Text beside a status icon."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Right-aligned values in a Figures list."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "press-opacity",
+        "value": "opacity 0.8 (buttons), 0.85 (cards)",
+        "purpose": "The only press feedback; no transitions or transforms."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "column",
+        "value": "760px",
+        "purpose": "Content capped at an 880px centred column; plate shows 10 mounts."
+      },
+      {
+        "name": "sidebar",
+        "value": "1024px",
+        "purpose": "Navigation moves from bottom bar to 232px sidebar."
+      }
+    ],
+    "iconFamily": {
+      "viewBox": "0 0 24 24",
+      "strokeWidth": 2,
+      "linecap": "round",
+      "linejoin": "round",
+      "fill": "none"
+    },
+    "portraitMount": {
+      "shape": "ellipse 4:5 (rx 18.6, ry 23.6 in a 40x50 box)",
+      "ringWidth": 1.6,
+      "onBoard": {
+        "ring": "gilt",
+        "ground": "board-raised"
+      },
+      "offBoard": {
+        "ring": "accent-mid",
+        "ground": "sheet-sunk"
+      },
+      "unmatched": "dashed ring 3 / 2.4",
+      "dimmed": 0.42
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Aubergine action on paper.",
+      "html": "<button class=\"ds-btn-primary\">Save</button>",
+      "css": ".ds-btn-primary{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#3B1F2B;color:#FFFFFF;border:1px solid #3B1F2B;border-radius:12px;padding:12px 14px;font-size:15px;font-weight:600;cursor:pointer;transition:opacity .15s} .ds-btn-primary:hover{opacity:.9} .ds-btn-primary:active{opacity:.8} .ds-btn-primary:focus-visible{outline:2px solid #C9A55A;outline-offset:2px}"
+    },
+    {
+      "name": "Gilt Button",
+      "kind": "button",
+      "refersTo": "button-gilt",
+      "description": "The single main action on an aubergine board; never on paper.",
+      "html": "<div class=\"ds-board-bg\"><button class=\"ds-btn-gilt\">Take attendance</button></div>",
+      "css": ".ds-board-bg{background:#3B1F2B;padding:20px;border-radius:16px} .ds-btn-gilt{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#C9A55A;color:#2A1520;border:1px solid #C9A55A;border-radius:12px;padding:12px 22px;font-size:15px;font-weight:600;cursor:pointer} .ds-btn-gilt:hover{opacity:.92} .ds-btn-gilt:active{opacity:.8} .ds-btn-gilt:focus-visible{outline:2px solid #F6EFF2;outline-offset:2px}"
+    },
+    {
+      "name": "Default Button",
+      "kind": "button",
+      "refersTo": "button-default",
+      "description": "White sheet with hairline; secondary actions.",
+      "html": "<button class=\"ds-btn-default\">Cancel</button>",
+      "css": ".ds-btn-default{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#FFFFFF;color:#1E1A1D;border:1px solid #E3DDD8;border-radius:12px;padding:12px 14px;font-size:15px;font-weight:600;cursor:pointer} .ds-btn-default:hover{background:#F0ECE7} .ds-btn-default:active{opacity:.8} .ds-btn-default:focus-visible{outline:2px solid #3B1F2B;outline-offset:2px}"
+    },
+    {
+      "name": "Disabled Button",
+      "kind": "button",
+      "refersTo": "button-disabled",
+      "description": "Sunk sheet with readable muted label that can carry the reason.",
+      "html": "<button class=\"ds-btn-disabled\" disabled>4 left to check</button>",
+      "css": ".ds-btn-disabled{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#F0ECE7;color:#6A5F65;border:1px solid #E3DDD8;border-radius:12px;padding:12px 14px;font-size:15px;font-weight:600}"
+    },
+    {
+      "name": "Status",
+      "kind": "chip",
+      "refersTo": "status-label",
+      "description": "Drawn icon plus plain text; never a coloured pill.",
+      "html": "<span class=\"ds-status ds-ok\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\"><path d=\"M5 12.5 10 17 19 7\"/></svg>Confirmed</span> <span class=\"ds-status ds-warn\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/></svg>Review open</span> <span class=\"ds-status ds-off\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\"><path d=\"M6 12h12\"/></svg>Not taken</span> <span class=\"ds-status ds-bad\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\"><path d=\"M12 4 2.5 20h19z\"/><path d=\"M12 10v4M12 17.5v.01\"/></svg>50&#160;%</span>",
+      "css": ".ds-status{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;margin-right:12px} .ds-status svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round} .ds-ok{color:#3B1F2B} .ds-warn{color:#1E1A1D;font-weight:700} .ds-off{color:#6A5F65} .ds-bad{color:#B23A3A;font-weight:700}"
+    },
+    {
+      "name": "Ruled List",
+      "kind": "card",
+      "refersTo": "list",
+      "description": "White sheet with hairline dividers; rows carry title, subtitle, status, chevron.",
+      "html": "<div class=\"ds-list\"><a class=\"ds-row\" href=\"#\"><span class=\"ds-row-t\"><b>3.B Maths</b><small>08:00–08:45 · room 214</small></span><span class=\"ds-row-s\">Not taken</span><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\"><path d=\"m9 6 6 6-6 6\"/></svg></a><a class=\"ds-row\" href=\"#\"><span class=\"ds-row-t\"><b>2.A Maths</b><small>10:00–10:45 · room 214</small></span><span class=\"ds-row-s\">Not taken</span><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\"><path d=\"m9 6 6 6-6 6\"/></svg></a></div>",
+      "css": ".ds-list{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#FFFFFF;border:1px solid #E3DDD8;border-radius:12px;overflow:hidden} .ds-row{display:flex;align-items:center;gap:10px;padding:11px 12px;color:#1E1A1D;text-decoration:none} .ds-row+.ds-row{border-top:1px solid #E3DDD8} .ds-row:hover,.ds-row:active{background:#F0ECE7} .ds-row:focus-visible{outline:2px solid #3B1F2B;outline-offset:-2px} .ds-row-t{flex:1;display:flex;flex-direction:column} .ds-row-t b{font-size:13.5px;line-height:19px} .ds-row-t small{font-size:11.5px;line-height:15px;color:#6A5F65} .ds-row-s{font-size:12.5px;font-weight:600;color:#6A5F65} .ds-row svg{fill:none;stroke:#6A5F65;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}"
+    },
+    {
+      "name": "Figures",
+      "kind": "card",
+      "refersTo": "figure-row",
+      "description": "Key numbers as a ruled ledger, value right-aligned in tabular figures.",
+      "html": "<div class=\"ds-figs\"><div class=\"ds-fig\"><span>Lessons recorded</span><b>412</b></div><div class=\"ds-fig\"><span>Median time to confirmed list</span><b>11.2 s</b></div></div>",
+      "css": ".ds-figs{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#FFFFFF;border:1px solid #E3DDD8;border-radius:12px;overflow:hidden} .ds-fig{display:flex;align-items:center;gap:16px;padding:10px 12px;color:#1E1A1D} .ds-fig+.ds-fig{border-top:1px solid #E3DDD8} .ds-fig span{flex:1;font-size:13.5px} .ds-fig b{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Hairline field on a white sheet with a bold label above.",
+      "html": "<label class=\"ds-field\"><span>School e-mail</span><input placeholder=\"name@school.cz\"></label>",
+      "css": ".ds-field{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;display:flex;flex-direction:column;gap:4px;color:#1E1A1D} .ds-field span{font-size:13.5px;font-weight:700} .ds-field input{font:inherit;font-size:15px;border:1px solid #E3DDD8;border-radius:10px;background:#FFFFFF;color:#1E1A1D;padding:10px 12px} .ds-field input::placeholder{color:#6A5F65} .ds-field input:focus-visible{outline:none;border-color:#3B1F2B}"
+    },
+    {
+      "name": "Board Navigation",
+      "kind": "nav",
+      "refersTo": "nav-sidebar",
+      "description": "Aubergine sidebar with gilt brand mark; active item gilt on raised board.",
+      "html": "<nav class=\"ds-nav\"><div class=\"ds-brand\"><svg viewBox=\"0 0 48 48\" width=\"34\" height=\"34\"><rect width=\"48\" height=\"48\" rx=\"13\" fill=\"#C9A55A\"/><path d=\"M13 19.5V14.5a1.5 1.5 0 0 1 1.5-1.5h5M28.5 13h5a1.5 1.5 0 0 1 1.5 1.5v5M35 28.5v5a1.5 1.5 0 0 1-1.5 1.5h-5M19.5 35h-5a1.5 1.5 0 0 1-1.5-1.5v-5M18.5 24.5l4 4 7.5-8\" stroke=\"#2A1520\" stroke-width=\"3\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>AttendAI</div><a class=\"ds-nav-i ds-on\" href=\"#\">Today</a><a class=\"ds-nav-i\" href=\"#\">Records</a><a class=\"ds-nav-i\" href=\"#\">Classes</a></nav>",
+      "css": ".ds-nav{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#3B1F2B;width:232px;padding:28px 12px;display:flex;flex-direction:column;gap:4px} .ds-brand{display:flex;align-items:center;gap:10px;color:#F6EFF2;font-size:20px;font-weight:800;letter-spacing:-.3px;padding:0 12px 32px} .ds-nav-i{color:#BFA8B2;font-size:15px;font-weight:600;text-decoration:none;padding:10px 12px;border-radius:8px} .ds-nav-i:hover{color:#F6EFF2} .ds-nav-i:focus-visible{outline:2px solid #C9A55A} .ds-on{color:#C9A55A;background:#4C2B3A}"
+    },
+    {
+      "name": "Board Plate with Portrait Mounts",
+      "kind": "custom",
+      "refersTo": "board-plate",
+      "description": "The current lesson as a tablo: faces in gilt oval mounts and one gilt action.",
+      "html": "<div class=\"ds-plate\"><div class=\"ds-plate-h\"><b>3.B Maths</b><span>Next</span></div><small>08:00–08:45 · Room 214 · 28 students</small><div class=\"ds-mounts\"><figure><i></i><figcaption>Adam</figcaption></figure><figure><i></i><figcaption>Barbora</figcaption></figure><figure><i></i><figcaption>Jakub</figcaption></figure><figure><i></i><figcaption>Tereza</figcaption></figure><figure><i></i><figcaption>Matěj</figcaption></figure><em>+23</em></div><button>Take attendance</button></div>",
+      "css": ".ds-plate{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#3B1F2B;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:14px;color:#F6EFF2} .ds-plate-h{display:flex;justify-content:space-between} .ds-plate-h b{font-size:32px;font-weight:800;letter-spacing:-.6px} .ds-plate-h span{color:#C9A55A;font-weight:700;font-size:13.5px} .ds-plate small{color:#BFA8B2;font-size:13.5px;font-variant-numeric:tabular-nums;margin-top:-10px} .ds-mounts{display:flex;gap:12px;align-items:flex-start} .ds-mounts figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:4px} .ds-mounts i{display:block;width:58px;height:72px;border-radius:50%;border:1.6px solid #C9A55A;background:#4C2B3A} .ds-mounts figcaption{font-size:11.5px} .ds-mounts em{font-style:normal;color:#BFA8B2;font-weight:700;align-self:center} .ds-plate button{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;align-self:flex-start;background:#C9A55A;color:#2A1520;border:0;border-radius:12px;padding:12px 22px;font-size:15px;font-weight:600;cursor:pointer} .ds-plate button:hover{opacity:.92} .ds-plate button:focus-visible{outline:2px solid #F6EFF2;outline-offset:2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Maturitní Tablo",
+    "overview": "The class is shown the way Czech and Slovak schools have always shown a class: faces in oval mounts on a deep board. AttendAI recognises a class by its faces, so the faces are the one thing people remember. An aubergine board carries the shell (the sidebar on a laptop, the tab bar on a phone, the current-lesson plate, the review grid), and gilt edges the things that belong to that board. Everything else is work done on warm paper: white sheets, hairline rules, ink type.\n\nThe system is calm and administrative rather than dashboard-loud. Hierarchy comes from size and weight in the system sans, not from colour. Status is said in words with a small drawn icon, the way a register would say it, never as a green, amber or red blob. Red exists, but only for what is actually urgent. Key numbers sit in ruled lists that read like a ledger, not in KPI tiles.\n\nThis world replaced an earlier teal dashboard with traffic-light status pills; that look is the confirmed anti-reference.",
+    "keyCharacteristics": [
+      "Two materials: the aubergine board and warm-neutral paper. Nothing in between.",
+      "Gilt appears only on the board.",
+      "Faces in oval mounts are the signature, on the board and in lists.",
+      "Status is a drawn icon plus plain text; no traffic-light colours.",
+      "Flat: depth comes from board versus paper, never from shadows.",
+      "One stroke icon family (24-unit grid, 2-unit stroke) shared with the brand mark."
+    ],
+    "rules": [
+      {
+        "name": "The No Traffic Light Rule",
+        "body": "Status never uses green or amber fills. Done is an aubergine tick, needs a decision is a bold ink clock, inactive is a grey dash, urgent is a red alert. Every status has its icon and its words; the colour alone never carries meaning.",
+        "section": "colors"
+      },
+      {
+        "name": "The Gilt Stays on the Board Rule",
+        "body": "Gilt is used only on aubergine surfaces. On paper, the same roles fall back to aubergine (actions) or the accent-mid hairline (portrait rings).",
+        "section": "colors"
+      },
+      {
+        "name": "The Red Is Earned Rule",
+        "body": "Urgent Red marks a real problem a person must act on. A normal \"not taken yet\" or \"waiting\" state is never red.",
+        "section": "colors"
+      },
+      {
+        "name": "The No Eyebrow Rule",
+        "body": "A heading stands alone. Context goes underneath it as a muted line (the date under the greeting), never as a small label above it.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Numbers Rule",
+        "body": "Every time, count, percentage or figure that can sit in a column uses tabular numerals; a number never breaks from its unit (non-breaking space before %).",
+        "section": "typography"
+      },
+      {
+        "name": "The Two Materials Rule",
+        "body": "A surface is either board or paper. Lift is shown by moving something onto the board, never by casting a shadow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** put the shell, the current lesson and the review grid on the aubergine board, and all other work on paper sheets.",
+      "**Do** show every status as a drawn icon plus words: aubergine tick, bold ink clock, grey dash, red alert.",
+      "**Do** use gilt only on the board, and keep one gilt action per board.",
+      "**Do** show people in the oval mount, gilt-ringed on the board and hairline-ringed in lists.",
+      "**Do** present key numbers as a ruled Figures list with right-aligned tabular values.",
+      "**Do** cap content at an 880px column from 760px up, and switch to the sidebar at 1024px."
+    ],
+    "donts": [
+      "**Don't** use green, amber or yellow fills or dots for status, or any traffic-light colour coding.",
+      "**Don't** use Urgent Red for anything that is not a real problem someone must act on.",
+      "**Don't** put gilt on paper surfaces.",
+      "**Don't** set a small label or eyebrow above a heading; put context beneath it.",
+      "**Don't** build KPI tiles or big-number cards; use Figures.",
+      "**Don't** add shadows; depth comes from board versus paper.",
+      "**Don't** introduce a display or brand webfont; the system sans carries all hierarchy.",
+      "**Don't** use typed glyphs (✓, •, →) as icons; draw them from the stroke icon family."
+    ]
+  }
+}

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { Banner, Btn, Card, List, ListRow, Pill, Row, Screen, Segmented, Txt } from '@/components/ui';
+import { Icon } from '@/components/icons';
 import { NOTICE } from '@/lib/notice';
 import { answerConsent } from '@/server/api';
 import { useData } from '@/server/db';
@@ -53,23 +54,29 @@ export default function Consent() {
       <Segmented value={lang} onChange={setLang} options={[{ value: 'cs', label: 'Čeština' }, { value: 'sk', label: 'Slovenčina' }, { value: 'en', label: 'English' }]} />
       <Txt v="h2">{t.title}</Txt>
       <Txt v="small">{t.intro}</Txt>
-      {t.items.map(([k, title, body]) => (
-        <Card key={k} style={{ flexDirection: 'row', gap: 10, backgroundColor: p.surface2, borderWidth: 0 }}>
-          <View style={{ width: 34, height: 34, borderRadius: 9, backgroundColor: p.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
-            <Txt v="tiny" color={p.accent} bold>
-              {k === '3.B' ? cls.name : k}
-            </Txt>
+      <List>
+        {t.items.map(([k, title, body]) => (
+          <View key={k} style={{ flexDirection: 'row', gap: 12, padding: 12 }}>
+            <View style={{ width: 34, height: 34, borderRadius: 9, backgroundColor: p.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
+              {k === '✓' ? (
+                <Icon name="check" color={p.accent} size={18} weight={2.4} />
+              ) : (
+                <Txt v="tiny" color={p.accent} bold>
+                  {k === '3.B' ? cls.name : k}
+                </Txt>
+              )}
+            </View>
+            <View style={{ flex: 1 }}>
+              <Txt v="small" bold>
+                {title}
+              </Txt>
+              <Txt v="small" muted>
+                {body}
+              </Txt>
+            </View>
           </View>
-          <View style={{ flex: 1 }}>
-            <Txt v="small" bold>
-              {title}
-            </Txt>
-            <Txt v="small" muted>
-              {body}
-            </Txt>
-          </View>
-        </Card>
-      ))}
+        ))}
+      </List>
       <Btn kind="ghost" label={explain ? 'Hide the 1-minute explainer' : 'Read the 1-minute explainer'} onPress={() => setExplain((x) => !x)} />
       {explain ? (
         <Card>
